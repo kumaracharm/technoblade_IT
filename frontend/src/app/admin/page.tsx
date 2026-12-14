@@ -37,7 +37,7 @@ const HOTBAR_ITEMS: HotbarItem[] = [
 ];
 
 const sev = (i: Incident): string => String(i.severity || i.priority || "");
-const CLOSED = ["RESOLVED", "CLOSED", "REJECTED", "VERIFIED", "COMPLETED", "CANCELED"];
+const CLOSED = ["RESOLVED", "CLOSED", "REJECTED", "DUPLICATE", "VERIFIED", "COMPLETED", "CANCELLED"];
 const fmtTime = (iso?: string) => (iso ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + "Z").toLocaleString() : "");
 
 export default function AdminDashboardPage() {
@@ -76,7 +76,7 @@ export default function AdminDashboardPage() {
       if (seenIds.current) {
         for (const i of incs) {
           if (!seenIds.current.has(i.incident_id)) {
-            addToast("\u26A0 " + i.title.split(":")[0], `${rootId(i)} \u00B7 ${sev(i)}`, "red", i.incident_id);
+            addToast("\u26A0 " + i.title.split(":")[0], `${rootId(i)} · ${sev(i)}`, "red", i.incident_id);
           }
         }
       }
@@ -105,6 +105,10 @@ export default function AdminDashboardPage() {
   }, [addToast]);
 
   useEffect(() => {
+    const role = AuthService.getSession()?.user.role;
+    if (role && !["SUPER_ADMIN", "FACILITY_MANAGER", "HOD_ACADEMIC"].includes(role)) {
+      setError(`Role ${role} cannot use Admin Command (approvals need SUPER_ADMIN, FACILITY_MANAGER or HOD_ACADEMIC).`);
+    }
     loadAll();
     const t = setInterval(() => loadAll(true), 5000); // live sensor incidents appear without reload
     return () => clearInterval(t);
@@ -120,26 +124,26 @@ export default function AdminDashboardPage() {
   const incMeta = (inc: Incident) =>
     [entities.find((e) => e.entity_id === rootId(inc))?.name, rootId(inc), sev(inc), relTime(inc.created_at)]
       .filter(Boolean)
-      .join(" \u00B7 ");
+      .join(" · ");
 
   const [busy, setBusy] = useState<string | null>(null);
 
-  const handleAnalyze = async (incidentId: string) => {
+  const handleAnalyze = async (ids: string | string[]) => {
     if (busy) return;
-    setBusy(incidentId);
+    const list = Array.isArray(ids) ? ids : [ids];
+    setBusy(list[0]);
+    let ok = 0;
     try {
-      const session = AuthService.getSession();
-      const res = await fetch(`${API_BASE}/incidents/${incidentId}/analyze`, {
-        method: "POST",
-        headers: session?.token ? { Authorization: `Bearer ${session.token}` } : {},
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      addToast("Analysis Complete", `Cascade & recovery computed for ${incidentId}.`);
-      await loadAll();
+      for (const id of list) {
+        await DigitalTwinApi.analyzeIncident(id);
+        ok++;
+      }
+      addToast("Analysis Complete", `Cascade & recovery computed for ${list.length > 1 ? `${ok} incidents` : list[0]}. Review it under the approval list.`);
     } catch (err: any) {
       addToast("Analysis Failed", err?.message || "Could not analyze", "red");
     } finally {
       setBusy(null);
+      await loadAll(true); // refresh even on partial failure; keeps the open panel
     }
   };
 
@@ -147,48 +151,56 @@ export default function AdminDashboardPage() {
     if (busy) return;
     setBusy(incidentId);
     try {
-      const session = AuthService.getSession();
-      const res = await fetch(`${API_BASE}/incidents/${incidentId}/${decision}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(session?.token ? { Authorization: `Bearer ${session.token}` } : {}),
-        },
-        body: JSON.stringify({
-          decision: decision === "approve" ? "APPROVED" : "REJECTED",
-          comments: decision === "reject" ? rejectReason || "Rejected by Admin" : "Approved by Admin",
-        }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await DigitalTwinApi.approveRecommendation(
+        incidentId,
+        decision === "approve" ? "APPROVE" : "REJECT",
+        undefined,
+        decision === "reject" ? rejectReason || "Rejected by Admin" : "Approved by Admin"
+      );
       setShowRejectInput(null);
       setRejectReason("");
       addToast(
-        "Achievement unlocked!",
+        decision === "approve" ? "Plan approved" : "Plan rejected",
         decision === "approve"
-          ? `Recovery plan approved for ${incidentId}.`
+          ? `Recovery plan approved for ${incidentId}. Work order created; see the Tasks tab.`
           : `Incident ${incidentId} rejected.`,
         decision === "approve" ? "emerald" : "red"
       );
-      await loadAll();
+      await loadAll(true);
     } catch (err: any) {
       addToast("Decision Failed", err?.message || "Could not submit decision", "red");
+      await loadAll(true); // status may have changed under us (409)
     } finally {
       setBusy(null);
     }
   };
 
   const [plans, setPlans] = useState<Record<string, string>>({});
+  const [planErrs, setPlanErrs] = useState<Record<string, string>>({});
+  const planReq = useRef<Set<string>>(new Set());
   useEffect(() => {
-    const session = AuthService.getSession();
     incidents
-      .filter((i) => ["AWAITING_APPROVAL", "RECOMMENDATION_READY"].includes(i.status) && !(i.incident_id in plans))
-      .forEach((i) =>
-        fetch(`${API_BASE}/incidents/${i.incident_id}/analysis`, { headers: session?.token ? { Authorization: `Bearer ${session.token}` } : {} })
-          .then((r) => (r.ok ? r.json() : Promise.reject()))
-          .then((p) => setPlans((c) => ({ ...c, [i.incident_id]: p.recommended_alternative ? `${p.recommended_alternative.title}: ${p.recommended_alternative.description}` : "No feasible alternative; manual decision needed." })))
-          .catch(() => setPlans((c) => ({ ...c, [i.incident_id]: "unavailable" })))
-      );
-  }, [incidents, plans]);
+      .filter((i) => ["AWAITING_APPROVAL", "RECOMMENDATION_READY"].includes(i.status) && !planReq.current.has(i.incident_id))
+      .forEach((i) => {
+        planReq.current.add(i.incident_id);
+        DigitalTwinApi.getIncidentAnalysis(i.incident_id)
+          .then((p) => {
+            const r = p?.recommended_alternative;
+            setPlans((c) => ({
+              ...c,
+              [i.incident_id]: !p
+                ? "Not analysed yet."
+                : r
+                ? `${r.title}: ${r.description} (${r.recovery_time_minutes} min, $${r.estimated_cost_usd}, residual risk ${r.residual_risk_score})`
+                : "No feasible alternative; manual decision needed.",
+            }));
+          })
+          .catch((e) => {
+            planReq.current.delete(i.incident_id); // retry on a later poll
+            setPlanErrs((c) => ({ ...c, [i.incident_id]: e?.message || "failed" }));
+          });
+      });
+  }, [incidents]);
 
   const openIncidents = incidents.filter(
     (i) => !CLOSED.includes(String(i.status))
@@ -198,6 +210,13 @@ export default function AdminDashboardPage() {
     (i) => i.status === "AWAITING_APPROVAL" || i.status === "RECOMMENDATION_READY"
   );
   const newReports = incidents.filter((i) => i.status === "REPORTED");
+  // Collapse repeated reports (e.g. "Sensor offline: X" re-raised) into one row with a count.
+  const newGroups = Object.values(
+    newReports.reduce<Record<string, Incident[]>>((acc, i) => {
+      (acc[`${i.title}|${rootId(i)}`] ??= []).push(i);
+      return acc;
+    }, {})
+  );
   const selectedEntity = entities.find((e) => e.entity_id === selectedEntityId) || null;
 
   return (
@@ -223,7 +242,7 @@ export default function AdminDashboardPage() {
           <Hotbar
             items={HOTBAR_ITEMS.map((item) =>
               item.id === "approvals"
-                ? { ...item, badge: awaitingApproval.length }
+                ? { ...item, badge: awaitingApproval.length + newReports.length }
                 : item
             )}
             activeId={activeTab}
@@ -281,7 +300,7 @@ export default function AdminDashboardPage() {
                       <div>
                         <div className="font-pixel text-[20px]">{inc.title}</div>
                         <div className="text-xs text-[var(--mute)]">
-                          {inc.incident_id} \u00B7 {sev(inc)} \u00B7 {relTime(inc.created_at)}
+                          {inc.incident_id} · {sev(inc)} · {relTime(inc.created_at)}
                         </div>
                       </div>
                       <StatusBadge status={inc.status} />
@@ -319,7 +338,7 @@ export default function AdminDashboardPage() {
                       <div>
                         <div className="font-pixel text-[20px]">{inc.title}</div>
                         <div className="text-xs text-[var(--mute)]">
-                          {inc.incident_id} \u00B7 {sev(inc)} \u00B7 {relTime(inc.created_at)}
+                          {inc.incident_id} · {sev(inc)} · {relTime(inc.created_at)}
                         </div>
                       </div>
                       <StatusBadge status={inc.status} />
@@ -352,6 +371,12 @@ export default function AdminDashboardPage() {
                     <PixelIcon name="torch" size={18} />
                     {busy === selectedIncident.incident_id ? "Analyzing..." : "Run Cascade Analysis"}
                   </BlockButton>
+                  {["AWAITING_APPROVAL", "RECOMMENDATION_READY"].includes(String(selectedIncident.status)) && (
+                    <BlockButton variant="primary" size="sm" className="w-full" onClick={() => setActiveTab("approvals")}>
+                      <PixelIcon name="check" size={18} />
+                      Review &amp; Approve
+                    </BlockButton>
+                  )}
                   {String(selectedIncident.status) !== "REPORTED" && (
                     <p className="text-xs text-[var(--mute)]">
                       Analysis only runs on REPORTED incidents. This one is {String(selectedIncident.status).replace(/_/g, " ")}.
@@ -459,19 +484,9 @@ export default function AdminDashboardPage() {
         {/* 4. APPROVALS */}
         {activeTab === "approvals" && (
           <div className="space-y-4">
-            {newReports.map((inc) => (
-              <BlockPanel key={inc.incident_id} animate tone="band" className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="font-pixel text-[22px]">{inc.title}</div>
-                    <div className="text-xs text-[var(--mute)]">{inc.incident_id} \u00B7 {sev(inc)} \u00B7 {rootId(inc)} \u00B7 new report, no work order until you approve</div>
-                  </div>
-                  <BlockButton variant="gold" size="sm" disabled={!!busy} onClick={() => handleAnalyze(inc.incident_id)}>
-                    {busy === inc.incident_id ? "Analyzing..." : "Analyze"}
-                  </BlockButton>
-                </div>
-              </BlockPanel>
-            ))}
+            <div className="font-pixel text-[20px] text-[var(--mute)]">
+              {awaitingApproval.length} to approve · {newReports.length} new reports to analyze
+            </div>
             {awaitingApproval.length === 0 && newReports.length === 0 ? (
               <EmptyState
                 message="No pending approvals"
@@ -483,14 +498,14 @@ export default function AdminDashboardPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="font-pixel text-[24px]">{inc.title}</div>
-                      <div className="text-xs text-[var(--mute)]">{inc.incident_id} \u00B7 {sev(inc)} \u00B7 {rootId(inc)}</div>
+                      <div className="text-xs text-[var(--mute)]">{inc.incident_id} · {sev(inc)} · {rootId(inc)}</div>
                     </div>
                     <StatusBadge status={inc.status} />
                   </div>
                   <p className="text-sm">{inc.description}</p>
                   <div className="text-sm border-2 border-[var(--line)] bg-[var(--band)] p-2">
                     <span className="font-pixel">E7 recommendation: </span>
-                    {plans[inc.incident_id] ?? "loading..."}
+                    {plans[inc.incident_id] ?? (planErrs[inc.incident_id] ? `Could not load: ${planErrs[inc.incident_id]}` : "loading...")}
                   </div>
 
                   {showRejectInput === inc.incident_id && (
@@ -537,6 +552,19 @@ export default function AdminDashboardPage() {
                 </BlockPanel>
               ))
             )}
+            {newGroups.map((g) => { const inc = g[0]; return (
+              <BlockPanel key={inc.incident_id} animate tone="band" className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-pixel text-[22px]">{inc.title}</div>
+                    <div className="text-xs text-[var(--mute)]">{inc.incident_id} · {sev(inc)} · {rootId(inc)} · new report, no work order until you approve{g.length > 1 ? ` · x${g.length} duplicates` : ""}</div>
+                  </div>
+                  <BlockButton variant="gold" size="sm" disabled={!!busy} onClick={() => handleAnalyze(g.map((x) => x.incident_id))}>
+                    {busy === inc.incident_id ? "Analyzing..." : g.length > 1 ? `Analyze all ${g.length}` : "Analyze"}
+                  </BlockButton>
+                </div>
+              </BlockPanel>
+            ); })}
           </div>
         )}
 
@@ -552,7 +580,7 @@ export default function AdminDashboardPage() {
                     <div>
                       <div className="font-pixel text-[21px]">{wo.title}</div>
                       <div className="text-xs text-[var(--mute)]">
-                        {wo.work_order_id} \u00B7 {(wo as any).target_entity_id || "no entity"} \u00B7 {(wo as any).assigned_department || "no dept"} \u00B7 Assignee: {wo.assigned_to_user_id || "Unassigned"}
+                        {wo.work_order_id} · {(wo as any).target_entity_id || "no entity"} · {(wo as any).assigned_department || "no dept"} · Assignee: {wo.assigned_to_user_id || "Unassigned"}
                       </div>
                     </div>
                     <StatusBadge status={wo.status} />

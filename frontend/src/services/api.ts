@@ -1,7 +1,7 @@
 /**
  * OMNIS-X API Client Service.
  * Integrates with FastAPI backend (/api/v1/...) with transparent authentication
- * and high-fidelity fallback state.
+ * Errors are thrown with the backend detail; no mock fallbacks.
  */
 
 import {
