@@ -4,6 +4,25 @@ import * as THREE from 'three';
 import { CADBox } from './CADBox';
 import { CADCylinder, CADSphere, CADTorus } from './CADPrimitives';
 import { useSceneTheme } from './context/SceneThemeContext';
+import { ReportContext } from './context/ReportContext';
+
+// Clickable furniture item: only active when the scene was given an onReport handler.
+const Obj: React.FC<{ roomId: string; name: string; kind: string; position?: [number, number, number]; children: React.ReactNode }> = ({ roomId, name, kind, position, children }) => {
+  const report = React.useContext(ReportContext);
+  const [hover, setHover] = React.useState(false);
+  if (!report) return <group position={position}>{children}</group>;
+  return (
+    <group
+      position={position}
+      scale={hover ? 1.05 : 1}
+      onClick={(e) => { e.stopPropagation(); report({ objectName: name, kind, roomId }); }}
+      onPointerOver={(e) => { e.stopPropagation(); setHover(true); document.body.style.cursor = 'pointer'; }}
+      onPointerOut={() => { setHover(false); document.body.style.cursor = 'auto'; }}
+    >
+      {children}
+    </group>
+  );
+};
 
 interface FurnitureProps {
   roomId: string;
@@ -16,7 +35,7 @@ export const RoomFurniture: React.FC<FurnitureProps> = ({ roomId, isDimmed }) =>
     case 'CR-102':
     case 'CR-103':
     case 'CR-104':
-      return <ClassroomInterior isDimmed={isDimmed} isComputerLab={roomId === 'CR-103' || roomId === 'CR-104'} />;
+      return <ClassroomInterior roomId={roomId} isDimmed={isDimmed} isComputerLab={roomId === 'CR-103' || roomId === 'CR-104'} />;
     case 'SUB-01':
       return <SubstationInterior isDimmed={isDimmed} />;
     case 'UPS-01':
@@ -47,7 +66,8 @@ export const RoomFurniture: React.FC<FurnitureProps> = ({ roomId, isDimmed }) =>
 };
 
 // --- CLASSROOM INTERIOR ---
-const ClassroomInterior: React.FC<{ isDimmed?: boolean; isComputerLab?: boolean }> = ({
+const ClassroomInterior: React.FC<{ roomId: string; isDimmed?: boolean; isComputerLab?: boolean }> = ({
+  roomId,
   isDimmed,
   isComputerLab,
 }) => {
@@ -66,7 +86,8 @@ const ClassroomInterior: React.FC<{ isDimmed?: boolean; isComputerLab?: boolean 
         isDimmed={isDimmed}
         hideEdgesInRealistic
       />
-      {/* Instructor Smart Podium */}
+      <Obj roomId={roomId} name="Podium PC" kind="pc">
+{/* Instructor Smart Podium */}
       <CADBox
         position={[-1.4, -0.9, -2.35]}
         size={[1.4, 0.95, 0.72]}
@@ -84,7 +105,9 @@ const ClassroomInterior: React.FC<{ isDimmed?: boolean; isComputerLab?: boolean 
         hideEdgesInRealistic
       />
 
-      {/* Interactive Smartboard / Display Wall */}
+      </Obj>
+      <Obj roomId={roomId} name="Smartboard" kind="smartboard">
+{/* Interactive Smartboard / Display Wall */}
       <CADBox
         position={[0, 0.25, -3.45]}
         size={[4.8, 1.75, 0.1]}
@@ -101,7 +124,9 @@ const ClassroomInterior: React.FC<{ isDimmed?: boolean; isComputerLab?: boolean 
         hideEdgesInRealistic
       />
 
-      {/* Ceiling Laser Projector */}
+      </Obj>
+      <Obj roomId={roomId} name="Projector" kind="projector">
+{/* Ceiling Laser Projector */}
       <CADCylinder
         position={[0, 1.38, -0.5]}
         args={[0.05, 0.05, 0.45, 8]}
@@ -124,10 +149,11 @@ const ClassroomInterior: React.FC<{ isDimmed?: boolean; isComputerLab?: boolean 
         isDimmed={isDimmed}
       />
 
+      </Obj>
       {/* Student Desks & Ergonomic Chairs */}
       {rows.map((z, rIdx) =>
         cols.map((x, cIdx) => (
-          <group key={`${rIdx}-${cIdx}`} position={[x, -0.92, z]}>
+          <Obj key={`${rIdx}-${cIdx}`} roomId={roomId} name={isComputerLab ? `Desk ${rIdx * 3 + cIdx + 1} PC` : `Bench ${rIdx * 3 + cIdx + 1}`} kind={isComputerLab ? 'pc' : 'bench'} position={[x, -0.92, z]}>
             {/* Tabletop */}
             <CADBox
               position={[0, 0.34, 0]}
@@ -182,7 +208,7 @@ const ClassroomInterior: React.FC<{ isDimmed?: boolean; isComputerLab?: boolean 
                 ))}
               </>
             )}
-          </group>
+          </Obj>
         ))
       )}
     </group>

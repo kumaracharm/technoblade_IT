@@ -10,6 +10,7 @@ import { PixelIcon } from "@/components/ui/PixelIcon";
 import { PixelAvatar } from "@/components/ui/PixelAvatar";
 import { ToastMessage } from "@/components/ui/Toast";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/StateViews";
+import { TwinReportSection } from "@/components/twin3d/TwinReportSection";
 import { DigitalTwinApi } from "@/services/api";
 import { AuthService } from "@/services/auth";
 import { CampusEntity, Incident } from "@/types/digital-twin";
@@ -124,6 +125,8 @@ export default function StudentDashboardPage() {
         </div>
 
         {error && <ErrorState message={error} onRetry={loadData} />}
+
+        <TwinReportSection />
 
         {activeTab === "report" && (
           <BlockPanel animate>

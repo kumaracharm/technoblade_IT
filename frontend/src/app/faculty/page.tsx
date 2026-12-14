@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { PixelIcon } from "@/components/ui/PixelIcon";
 import { ToastMessage } from "@/components/ui/Toast";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/StateViews";
+import { TwinReportSection } from "@/components/twin3d/TwinReportSection";
 import { DigitalTwinApi } from "@/services/api";
 import { CampusEntity, Incident } from "@/types/digital-twin";
 
@@ -111,6 +112,8 @@ export default function FacultyDashboardPage() {
         </div>
 
         {error && <ErrorState message={error} onRetry={loadData} />}
+
+        <TwinReportSection />
 
         {activeTab === "affected" && (
           <div className="space-y-3">

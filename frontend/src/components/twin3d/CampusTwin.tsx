@@ -11,6 +11,8 @@ import { CameraController } from "./CameraController";
 import { SceneThemeProvider } from "./context/SceneThemeContext";
 import { LayerId, MapVisibility, RoomSpec } from "./types/blueprint";
 import { LAYERS, ROOMS } from "./data/campusData";
+import { ReportContext, ReportTarget } from "./context/ReportContext";
+import { TapReport } from "./TapReport";
 
 export type EntityStatus =
   | "normal"
@@ -32,6 +34,7 @@ export interface CampusTwinProps {
   selectedId: string | null;
   statusById: Record<string, EntityStatus>;
   onSelect: (id: string) => void;
+  reportMode?: boolean; // tap a room/object to report it (student/faculty/worker)
   marker?: string | null; // label pinned on the selected room (e.g. incident title)
 }
 
@@ -41,7 +44,9 @@ export function CampusTwin({
   statusById,
   onSelect,
   marker,
+  reportMode,
 }: CampusTwinProps) {
+  const [target, setTarget] = useState<ReportTarget | null>(null);
   const [selectedLayerId, setSelectedLayerId] = useState<LayerId>("all");
   const [hoveredRoom, setHoveredRoom] = useState<RoomSpec | null>(null);
   const [viewPreset, setViewPreset] = useState<"iso" | "top" | "front" | "side">("iso");
@@ -179,6 +184,7 @@ export function CampusTwin({
           onPointerMissed={() => onSelect("")}
           camera={{ position: [28, 22, 28], fov: 45, near: 0.1, far: 500 }}
         >
+          <ReportContext.Provider value={reportMode ? setTarget : null}>
           <ambientLight intensity={mode === "wire" ? 0.9 : 0.65} />
           <directionalLight position={[25, 35, 20]} intensity={1.1} castShadow />
           <OrbitControls makeDefault enableDamping dampingFactor={0.08} />
@@ -197,7 +203,10 @@ export function CampusTwin({
             explodedDistance={explodedDistance}
             powerCutRoomIds={powerCutRoomIds}
             roomColors={roomColors}
-            onSelectRoom={(room) => onSelect(room.id)}
+            onSelectRoom={(room) => {
+              onSelect(room.id);
+              if (reportMode) setTarget({ objectName: room.name, kind: "room", roomId: room.id });
+            }}
             onHoverRoom={setHoveredRoom}
           />
           <ConduitSystem
@@ -209,7 +218,9 @@ export function CampusTwin({
             showPulses={true}
             powerCutRoomIds={powerCutRoomIds}
           />
+          </ReportContext.Provider>
         </Canvas>
+        {reportMode && target && <TapReport key={target.roomId + target.objectName} target={target} onClose={() => setTarget(null)} />}
       </div>
     </SceneThemeProvider>
   );

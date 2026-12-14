@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { XpBar } from "@/components/ui/XpBar";
 import { ToastMessage } from "@/components/ui/Toast";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/StateViews";
+import { TwinReportSection } from "@/components/twin3d/TwinReportSection";
 import { DigitalTwinApi } from "@/services/api";
 import { AuthService } from "@/services/auth";
 import { WorkOrder } from "@/types/digital-twin";
@@ -108,6 +109,8 @@ export default function WorkerDashboardPage() {
         </div>
 
         {error && <ErrorState message={error} onRetry={loadTasks} />}
+
+        <TwinReportSection />
 
         {activeTab === "tasks" && (
           <div className="space-y-4">
