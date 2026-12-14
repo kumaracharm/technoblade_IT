@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from backend.models.entity import EntityModel, RelationshipModel, OperationalStateModel
 from backend.models.event import TelemetryEventModel
 from backend.models.user import UserModel, RoleModel
+from backend.seeds.twin3d_assets import load_twin3d_assets
 from backend.schemas.common import (
     EntityType,
     RelationshipType,
@@ -790,7 +791,8 @@ def seed_database(db: Session, reset_operational: bool = False) -> None:
     db.commit()
 
     # 3. Seed Entities (Idempotent insert or metadata update; preserves operational status if already set)
-    for e_data in SEED_ENTITIES:
+    asset_entities, asset_rels = load_twin3d_assets({e["entity_id"] for e in SEED_ENTITIES})
+    for e_data in SEED_ENTITIES + asset_entities:
         existing_entity = db.query(EntityModel).filter_by(entity_id=e_data["entity_id"]).first()
         if not existing_entity:
             entity_obj = EntityModel(
@@ -834,7 +836,7 @@ def seed_database(db: Session, reset_operational: bool = False) -> None:
     db.commit()
 
     # 4. Seed Directed Relationships
-    for r_data in SEED_RELATIONSHIPS:
+    for r_data in SEED_RELATIONSHIPS + asset_rels:
         existing_rel = db.query(RelationshipModel).filter_by(relationship_id=r_data["relationship_id"]).first()
         if not existing_rel:
             rel_obj = RelationshipModel(

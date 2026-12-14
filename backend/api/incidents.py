@@ -65,6 +65,7 @@ def report_incident(
 def list_incidents(
     status: Optional[str] = None,
     priority: Optional[str] = None,
+    root_entity_id: Optional[str] = None,
     limit: int = 50,
     db: Session = Depends(get_db),
     current_user: UserModel = Depends(get_current_user),
@@ -81,6 +82,8 @@ def list_incidents(
         query = query.filter(IncidentModel.status == status)
     if priority:
         query = query.filter(IncidentModel.priority == priority)
+    if root_entity_id:
+        query = query.filter(IncidentModel.root_entity_id == root_entity_id)
 
     return query.order_by(IncidentModel.created_at.desc()).limit(limit).all()
 
