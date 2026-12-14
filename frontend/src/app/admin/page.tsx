@@ -36,6 +36,10 @@ const HOTBAR_ITEMS: HotbarItem[] = [
   { id: "audit", label: "Audit", icon: "book" },
 ];
 
+const sev = (i: Incident): string => String(i.severity || i.priority || "");
+const CLOSED = ["RESOLVED", "CLOSED", "REJECTED", "VERIFIED", "COMPLETED", "CANCELED"];
+const fmtTime = (iso?: string) => (iso ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + "Z").toLocaleString() : "");
+
 export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState("overview");
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -72,7 +76,7 @@ export default function AdminDashboardPage() {
       if (seenIds.current) {
         for (const i of incs) {
           if (!seenIds.current.has(i.incident_id)) {
-            addToast("\u26A0 " + i.title.split(":")[0], `${rootId(i)} \u00B7 ${i.severity}`, "red", i.incident_id);
+            addToast("\u26A0 " + i.title.split(":")[0], `${rootId(i)} \u00B7 ${sev(i)}`, "red", i.incident_id);
           }
         }
       }
@@ -114,11 +118,15 @@ export default function AdminDashboardPage() {
   };
 
   const incMeta = (inc: Incident) =>
-    [entities.find((e) => e.entity_id === rootId(inc))?.name, rootId(inc), inc.severity, relTime(inc.created_at)]
+    [entities.find((e) => e.entity_id === rootId(inc))?.name, rootId(inc), sev(inc), relTime(inc.created_at)]
       .filter(Boolean)
       .join(" \u00B7 ");
 
+  const [busy, setBusy] = useState<string | null>(null);
+
   const handleAnalyze = async (incidentId: string) => {
+    if (busy) return;
+    setBusy(incidentId);
     try {
       const session = AuthService.getSession();
       const res = await fetch(`${API_BASE}/incidents/${incidentId}/analyze`, {
@@ -130,10 +138,14 @@ export default function AdminDashboardPage() {
       await loadAll();
     } catch (err: any) {
       addToast("Analysis Failed", err?.message || "Could not analyze", "red");
+    } finally {
+      setBusy(null);
     }
   };
 
   const handleDecision = async (incidentId: string, decision: "approve" | "reject") => {
+    if (busy) return;
+    setBusy(incidentId);
     try {
       const session = AuthService.getSession();
       const res = await fetch(`${API_BASE}/incidents/${incidentId}/${decision}`, {
@@ -143,7 +155,8 @@ export default function AdminDashboardPage() {
           ...(session?.token ? { Authorization: `Bearer ${session.token}` } : {}),
         },
         body: JSON.stringify({
-          reason: decision === "reject" ? rejectReason || "Rejected by Admin" : "Approved by Admin",
+          decision: decision === "approve" ? "APPROVED" : "REJECTED",
+          comments: decision === "reject" ? rejectReason || "Rejected by Admin" : "Approved by Admin",
         }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -159,13 +172,15 @@ export default function AdminDashboardPage() {
       await loadAll();
     } catch (err: any) {
       addToast("Decision Failed", err?.message || "Could not submit decision", "red");
+    } finally {
+      setBusy(null);
     }
   };
 
   const openIncidents = incidents.filter(
-    (i) => !["RESOLVED", "CLOSED", "REJECTED", "VERIFIED"].includes(String(i.status))
+    (i) => !CLOSED.includes(String(i.status))
   );
-  const openCritical = openIncidents.filter((i) => i.severity === "CRITICAL").length;
+  const openCritical = openIncidents.filter((i) => ["CRITICAL", "EMERGENCY"].includes(sev(i))).length;
   const awaitingApproval = incidents.filter(
     (i) => i.status === "AWAITING_APPROVAL" || i.status === "RECOMMENDATION_READY"
   );
@@ -229,7 +244,7 @@ export default function AdminDashboardPage() {
               <BlockPanel animate>
                 <div className="font-pixel text-[18px] text-[var(--mute)]">ACTIVE TASKS</div>
                 <div className="font-display-pixel text-[36px] text-[var(--cyan)] leading-none mt-1">
-                  {workOrders.filter((w) => w.status !== "COMPLETED").length}
+                  {workOrders.filter((w) => !CLOSED.includes(String(w.status))).length}
                 </div>
               </BlockPanel>
             </div>
@@ -252,7 +267,7 @@ export default function AdminDashboardPage() {
                       <div>
                         <div className="font-pixel text-[20px]">{inc.title}</div>
                         <div className="text-xs text-[var(--mute)]">
-                          {inc.incident_id} • {inc.severity}
+                          {inc.incident_id} \u00B7 {sev(inc)} \u00B7 {relTime(inc.created_at)}
                         </div>
                       </div>
                       <StatusBadge status={inc.status} />
@@ -290,7 +305,7 @@ export default function AdminDashboardPage() {
                       <div>
                         <div className="font-pixel text-[20px]">{inc.title}</div>
                         <div className="text-xs text-[var(--mute)]">
-                          {inc.incident_id} • {inc.severity}
+                          {inc.incident_id} \u00B7 {sev(inc)} \u00B7 {relTime(inc.created_at)}
                         </div>
                       </div>
                       <StatusBadge status={inc.status} />
@@ -311,17 +326,23 @@ export default function AdminDashboardPage() {
                   <p className="text-sm">{selectedIncident.description}</p>
                   <div className="text-xs text-[var(--mute)] space-y-1">
                     <div>Entity: {rootId(selectedIncident) || "N/A"}</div>
-                    <div>Severity: {selectedIncident.severity}</div>
+                    <div>Priority: {sev(selectedIncident)}</div>
                   </div>
                   <BlockButton
                     variant="gold"
                     size="sm"
                     className="w-full"
+                    disabled={String(selectedIncident.status) !== "REPORTED" || !!busy}
                     onClick={() => handleAnalyze(selectedIncident.incident_id)}
                   >
                     <PixelIcon name="torch" size={18} />
-                    Run Cascade Analysis
+                    {busy === selectedIncident.incident_id ? "Analyzing..." : "Run Cascade Analysis"}
                   </BlockButton>
+                  {String(selectedIncident.status) !== "REPORTED" && (
+                    <p className="text-xs text-[var(--mute)]">
+                      Analysis only runs on REPORTED incidents. This one is {String(selectedIncident.status).replace(/_/g, " ")}.
+                    </p>
+                  )}
                 </>
               ) : (
                 <p className="text-sm text-[var(--mute)]">Select an incident to inspect.</p>
@@ -406,20 +427,11 @@ export default function AdminDashboardPage() {
                     <div>Type: {selectedEntity.entity_type}</div>
                     <div>Criticality: {selectedEntity.criticality}</div>
                   </div>
-                  <div className="pt-2 border-t-2 border-[var(--line)] space-y-2">
-                    <div className="font-pixel text-[17px] text-[var(--cyan)]">
-                      LIVE TELEMETRY
-                    </div>
-                    <XpBar percent={selectedEntity.operational_status === "OPERATIONAL" ? 94 : 42} label="Power Stability" />
-                    <XpBar percent={selectedEntity.operational_status === "OPERATIONAL" ? 68 : 88} label="Thermal Load" />
-                  </div>
                 </div>
               ) : selectedEntityId ? (
                 <div className="space-y-2 text-sm">
                   <div className="font-pixel text-[22px]">{selectedEntityId}</div>
-                  <StatusBadge status="OPERATIONAL" />
-                  <XpBar percent={92} label="Power Stability" />
-                  <XpBar percent={54} label="Network Link" />
+                  <p className="text-xs text-[var(--mute)]">No backend record for this block.</p>
                 </div>
               ) : (
                 <p className="text-sm text-[var(--mute)]">
@@ -444,7 +456,7 @@ export default function AdminDashboardPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="font-pixel text-[24px]">{inc.title}</div>
-                      <div className="text-xs text-[var(--mute)]">{inc.incident_id}</div>
+                      <div className="text-xs text-[var(--mute)]">{inc.incident_id} \u00B7 {sev(inc)} \u00B7 {rootId(inc)}</div>
                     </div>
                     <StatusBadge status={inc.status} />
                   </div>
@@ -464,6 +476,7 @@ export default function AdminDashboardPage() {
                     <BlockButton
                       variant="primary"
                       size="lg"
+                      disabled={!!busy}
                       onClick={() => handleDecision(inc.incident_id, "approve")}
                     >
                       <PixelIcon name="check" size={20} />
@@ -474,6 +487,7 @@ export default function AdminDashboardPage() {
                       <BlockButton
                         variant="danger"
                         size="lg"
+                        disabled={!!busy}
                         onClick={() => handleDecision(inc.incident_id, "reject")}
                       >
                         Confirm Reject
@@ -507,14 +521,14 @@ export default function AdminDashboardPage() {
                     <div>
                       <div className="font-pixel text-[21px]">{wo.title}</div>
                       <div className="text-xs text-[var(--mute)]">
-                        {wo.work_order_id} • Assignee: {(wo as any).assigned_to || (wo as any).assignee_id || "Unassigned"}
+                        {wo.work_order_id} \u00B7 {(wo as any).target_entity_id || "no entity"} \u00B7 {(wo as any).assigned_department || "no dept"} \u00B7 Assignee: {wo.assigned_to_user_id || "Unassigned"}
                       </div>
                     </div>
                     <StatusBadge status={wo.status} />
                   </div>
                   <XpBar
                     percent={
-                      wo.status === "COMPLETED" ? 100 : wo.status === "IN_PROGRESS" ? 60 : 20
+                      ["COMPLETED", "VERIFIED"].includes(wo.status) ? 100 : wo.status === "IN_PROGRESS" ? 60 : 20
                     }
                   />
                 </BlockPanel>
@@ -527,26 +541,24 @@ export default function AdminDashboardPage() {
         {activeTab === "audit" && (
           <BlockPanel animate>
             <h2 className="font-pixel text-[24px] border-b-2 border-[var(--line)] pb-2 mb-3">
-              Audit Trail (Newest First)
+              Audit Trail (latest 100)
             </h2>
             {auditLogs.length === 0 ? (
               <EmptyState message="No audit entries yet" />
             ) : (
               <div className="space-y-2 max-h-[500px] overflow-y-auto">
-                {auditLogs.map((log, i) => (
+                {auditLogs.slice(0, 100).map((log, i) => (
                   <div
-                    key={log.log_id || i}
+                    key={log.id ?? i}
                     className="p-2.5 bg-[var(--band)] border-2 border-[var(--line)] text-sm flex flex-wrap justify-between gap-2"
                   >
-                    <div>
-                      <span className="font-pixel text-[18px] text-[var(--gold)]">
-                        {log.action || log.event_type || "EVENT"}
-                      </span>{" "}
-                      <span>{log.actor_id || log.user_id || "system"}</span>
+                    <div className="min-w-0">
+                      <span className="font-pixel text-[18px] text-[var(--gold)]">{log.action || "EVENT"}</span>{" "}
+                      <span>{log.entity_id || ""}</span>{" "}
+                      <span className="text-[var(--mute)]">by {log.user_id || "system"}</span>
+                      {log.details && <div className="text-xs text-[var(--mute)] break-words">{log.details}</div>}
                     </div>
-                    <span className="text-xs text-[var(--mute)]">
-                      {log.timestamp || log.created_at || ""}
-                    </span>
+                    <span className="text-xs text-[var(--mute)] shrink-0">{fmtTime(log.timestamp)}</span>
                   </div>
                 ))}
               </div>
