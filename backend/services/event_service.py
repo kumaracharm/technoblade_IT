@@ -13,6 +13,7 @@ from backend.models.entity import EntityModel
 from backend.schemas.event import TelemetryEventCreate
 from backend.schemas.engines import DetectionResult
 from backend.engines import detection_engine
+from backend.streaming.heartbeat import heartbeat
 
 
 class EventService:
@@ -46,6 +47,7 @@ class EventService:
         db.add(model)
         db.commit()
 
+        heartbeat.on_event(db, event_in)
         return result
 
     def get_events(
