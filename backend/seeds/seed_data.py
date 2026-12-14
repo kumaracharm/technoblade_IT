@@ -33,7 +33,7 @@ SEED_ENTITIES = [
     {
         "entity_id": "CAMPUS-MAIN",
         "entity_type": EntityType.CAMPUS.value,
-        "name": "Apex Institute of Technology Main Campus",
+        "name": "Technoblade Institution of Technology Main Campus",
         "description": "Primary academic and research campus grounds",
         "parent_entity_id": None,
         "location": "Sector 42, Knowledge Corridor",
