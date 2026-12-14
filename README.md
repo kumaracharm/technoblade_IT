@@ -83,17 +83,20 @@ The ML models are trained on **synthetic** data, not real campus data.
 
 ## Status
 
-This repository currently holds the project definition and architecture. Code will be added during the hackathon.
+**Built and tested (32 backend tests passing):**
+- FastAPI backend, SQLite, campus dependency graph, the seven Redstone engine modules, OR-Tools recovery, incident lifecycle with admin approval.
+- **Sensor streaming:** `sensors/simulator.py` sends readings with random faults, dropouts and bad values (no fixed script). It sends over Kafka (`campus.telemetry`) or falls back to HTTP.
+- **Sensor failure handling:** a sensor silent for 15 s turns `UNKNOWN` (grey, never 0 or "failed"), raises one "Sensor offline" incident, and recovers on reconnect. A grey sensor doesn't trigger cascades. Status: `GET /api/v1/streaming/status`.
+- **Click-to-report backend:** clickable 3D items from `twin3d/src/data/campus3dAssets.json` are seeded as real entities; `GET /incidents?root_entity_id=` lists issues per item.
+- Frontend reaches the API on the same host as the page, so other laptops on the LAN work.
 
-**Carried over from our earlier prototype:** FastAPI backend, SQLite, a 31-node / 26-edge campus graph, the seven engine modules, an OR-Tools recovery foundation, synthetic-data ML models, an incident lifecycle with admin approval, and a Next.js 3D twin.
+**In progress:** the 3D click-to-report popup (branch `3d-map`, see `docs/3D_GUIDE.md`) and the themed dashboard (`docs/FRONTEND_GUIDE.md`).
 
-**To build for the demo:**
-- Task acknowledgement state for workers
-- Saved in-app notifications
-- Wire view connected to the live NetworkX graph
-- End-to-end lab reallocation through E5
+**To build:** task acknowledgement state, saved notifications, a wire view on the live graph, end-to-end lab reallocation through E5.
 
-**Later, not in the demo:** live IoT meters, browser push / email / SMS, offline report queue, PostgreSQL, GIS/BIM models, predictive maintenance.
+**Not tested yet:** the live Kafka broker path (HTTP mode is tested end to end). **Later:** real IoT meters, push/email/SMS, PostgreSQL, GIS/BIM, predictive maintenance.
+
+**Run it on 3 machines:** see `docs/THREE_MACHINE_SETUP.md`.
 
 We only claim what the demo actually runs. Anything simulated during the demo is labelled as simulated.
 
