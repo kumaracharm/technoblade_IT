@@ -32,6 +32,7 @@ export interface CampusTwinProps {
   selectedId: string | null;
   statusById: Record<string, EntityStatus>;
   onSelect: (id: string) => void;
+  marker?: string | null; // label pinned on the selected room (e.g. incident title)
 }
 
 export function CampusTwin({
@@ -39,6 +40,7 @@ export function CampusTwin({
   selectedId,
   statusById,
   onSelect,
+  marker,
 }: CampusTwinProps) {
   const [selectedLayerId, setSelectedLayerId] = useState<LayerId>("all");
   const [hoveredRoom, setHoveredRoom] = useState<RoomSpec | null>(null);
@@ -57,7 +59,7 @@ export function CampusTwin({
 
   const selectedRoom = useMemo(() => {
     if (!selectedId) return null;
-    return ROOMS.find((r) => r.id === selectedId || r.name === selectedId) ?? null;
+    return ROOMS.find((r) => r.id === selectedId || r.name === selectedId || r.backendEntityId === selectedId) ?? null;
   }, [selectedId]);
 
   // statusById is keyed by backend entity ids; translate to 3D room ids.
@@ -163,6 +165,12 @@ export function CampusTwin({
           <div className="absolute top-2 right-2 z-10 block-tooltip px-3 py-1.5 font-pixel text-[18px]">
             {(selectedRoom || hoveredRoom)?.name} (
             {(selectedRoom || hoveredRoom)?.id})
+          </div>
+        )}
+
+        {marker && selectedRoom && (
+          <div className="absolute top-12 left-1/2 -translate-x-1/2 z-10 px-3 py-1 font-pixel text-[18px] bg-[var(--red)] text-[#f1f1ea] border-2 border-[#7f1d1d] max-w-[80%] truncate">
+            {"\u26A0"} {marker} {"\u2192"} {selectedRoom.name}
           </div>
         )}
 

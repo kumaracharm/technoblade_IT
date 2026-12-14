@@ -9,6 +9,8 @@ import { PixelAvatar } from "@/components/ui/PixelAvatar";
 import { Hearts } from "@/components/ui/Hearts";
 import { BlockButton } from "@/components/ui/BlockButton";
 import { BlockPanel } from "@/components/ui/BlockPanel";
+import { Incident } from "@/types/digital-twin";
+import { newestFirst, relTime, rootId } from "@/lib/incidentFormat";
 import { ToastContainer, ToastMessage } from "@/components/ui/Toast";
 
 interface AppShellProps {
@@ -16,6 +18,9 @@ interface AppShellProps {
   campusHealth?: number;
   toasts?: ToastMessage[];
   onDismissToast?: (id: string) => void;
+  incidents?: Incident[]; // pages that already poll pass theirs; others get a one-time fetch
+  entityNames?: Record<string, string>;
+  onSelectIncident?: (inc: Incident) => void;
 }
 
 export function AppShell({
@@ -23,12 +28,18 @@ export function AppShell({
   campusHealth = 10,
   toasts = [],
   onDismissToast = () => {},
+  incidents,
+  entityNames = {},
+  onSelectIncident,
 }: AppShellProps) {
   const router = useRouter();
   const [session, setSession] = useState<AuthSession | null>(null);
   const [isDark, setIsDark] = useState(true);
   const [showAlerts, setShowAlerts] = useState(false);
-  const [alerts, setAlerts] = useState<Array<{ id: string; title: string; body: string; read?: boolean }>>([]);
+  const [fetched, setFetched] = useState<Incident[]>([]);
+  const alerts = newestFirst(incidents ?? fetched)
+    .filter((i, n, a) => a.findIndex((x) => x.incident_id === i.incident_id) === n)
+    .slice(0, 8);
 
   useEffect(() => {
     const s = AuthService.getSession();
@@ -38,21 +49,8 @@ export function AppShell({
     }
     setSession(s);
 
-    // Load inbox messages for the bell
-    DigitalTwinApi.getInboxMessages?.()
-      ?.then((msgs: any[]) => {
-        if (Array.isArray(msgs)) {
-          setAlerts(
-            msgs.slice(0, 8).map((m, i) => ({
-              id: m.message_id || m.id || String(i),
-              title: m.subject || m.title || "Campus Alert",
-              body: m.body || m.message || m.content || "",
-              read: Boolean(m.is_read || m.read),
-            }))
-          );
-        }
-      })
-      .catch(() => {});
+    if (!incidents) DigitalTwinApi.getIncidents().then(setFetched).catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   const toggleTheme = () => {
@@ -73,11 +71,7 @@ export function AppShell({
     router.replace("/");
   };
 
-  const unreadCount = alerts.filter((a) => !a.read).length;
-
-  const markAllRead = () => {
-    setAlerts((prev) => prev.map((a) => ({ ...a, read: true })));
-  };
+  const unreadCount = alerts.filter((a) => !['RESOLVED', 'CLOSED', 'REJECTED', 'VERIFIED'].includes(String(a.status))).length;
 
   return (
     <div className="min-h-screen flex flex-col bg-pixel-grid text-[var(--ink)]">
@@ -128,39 +122,25 @@ export function AppShell({
                 >
                   <div className="flex items-center justify-between border-b-2 border-[var(--line)] pb-2 mb-2">
                     <span className="font-pixel text-[20px]">Alerts</span>
-                    {unreadCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={markAllRead}
-                        className="font-pixel text-[17px] text-[var(--cyan)] hover:underline cursor-pointer"
-                      >
-                        Mark all read
-                      </button>
-                    )}
                   </div>
                   {alerts.length === 0 ? (
                     <p className="font-pixel text-[18px] text-[var(--mute)] py-4 text-center">
-                      No new alerts
+                      No alerts
                     </p>
                   ) : (
                     <ul className="space-y-2 max-h-64 overflow-y-auto">
                       {alerts.map((a) => (
-                        <li
-                          key={a.id}
-                          className={`p-2 border-2 ${
-                            a.read
-                              ? "border-[var(--line)] opacity-75"
-                              : "border-[var(--gold)] bg-[var(--band)]"
-                          }`}
-                        >
-                          <div className="font-pixel text-[18px] leading-tight">
-                            {a.title}
-                          </div>
-                          {a.body && (
-                            <p className="text-xs text-[var(--mute)] mt-0.5 line-clamp-2">
-                              {a.body}
-                            </p>
-                          )}
+                        <li key={a.incident_id}>
+                          <button
+                            type="button"
+                            onClick={() => { setShowAlerts(false); onSelectIncident?.(a); }}
+                            className="w-full text-left p-2 border-2 border-[var(--line)] hover:border-[var(--gold)] cursor-pointer"
+                          >
+                            <div className="font-pixel text-[18px] leading-tight truncate">{a.title}</div>
+                            <div className="text-xs text-[var(--mute)] truncate">
+                              {[entityNames[rootId(a)], rootId(a), a.severity, a.status, relTime(a.created_at)].filter(Boolean).join(" \u00B7 ")}
+                            </div>
+                          </button>
                         </li>
                       ))}
                     </ul>

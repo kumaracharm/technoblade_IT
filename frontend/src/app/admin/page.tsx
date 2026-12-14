@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { AppShell } from "@/components/layout/AppShell";
 import { Hotbar, HotbarItem } from "@/components/ui/Hotbar";
@@ -17,6 +17,8 @@ import { DigitalTwinApi } from "@/services/api";
 import { AuthService } from "@/services/auth";
 import { API_BASE } from "@/services/config";
 import { CampusEntity, Incident, WorkOrder } from "@/types/digital-twin";
+
+import { newestFirst, relTime, resolveRoomEntity, rootId } from "@/lib/incidentFormat";
 
 import type { EntityStatus } from "@/components/twin3d/CampusTwin";
 
@@ -48,10 +50,12 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const seenIds = useRef<Set<string> | null>(null); // null until the first load, so old incidents don't toast
+  const twinRef = useRef<HTMLDivElement>(null);
 
   const addToast = useCallback(
-    (title: string, message: string, tone: ToastMessage["tone"] = "emerald") => {
-      setToasts((p) => [...p, { id: String(Date.now()), title, message, tone }]);
+    (title: string, message: string, tone: ToastMessage["tone"] = "emerald", id = String(Date.now())) => {
+      setToasts((p) => (p.some((t) => t.id === id) ? p : [...p, { id, title, message, tone }]));
     },
     []
   );
@@ -59,11 +63,20 @@ export default function AdminDashboardPage() {
   const loadAll = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [incs, wos, ents] = await Promise.all([
+      const [rawIncs, wos, ents] = await Promise.all([
         DigitalTwinApi.getIncidents(),
         DigitalTwinApi.getWorkOrders(),
         DigitalTwinApi.getEntities(),
       ]);
+      const incs = newestFirst(rawIncs);
+      if (seenIds.current) {
+        for (const i of incs) {
+          if (!seenIds.current.has(i.incident_id)) {
+            addToast("\u26A0 " + i.title.split(":")[0], `${rootId(i)} \u00B7 ${i.severity}`, "red", i.incident_id);
+          }
+        }
+      }
+      seenIds.current = new Set(incs.map((i) => i.incident_id));
       setError(null);
       setIncidents(incs);
       setWorkOrders(wos);
@@ -85,13 +98,25 @@ export default function AdminDashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [addToast]);
 
   useEffect(() => {
     loadAll();
     const t = setInterval(() => loadAll(true), 5000); // live sensor incidents appear without reload
     return () => clearInterval(t);
   }, [loadAll]);
+
+  const selectIncident = (inc: Incident) => {
+    setSelectedIncident(inc);
+    setSelectedEntityId(resolveRoomEntity(rootId(inc), entities));
+    setActiveTab("twin");
+    setTimeout(() => twinRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+  };
+
+  const incMeta = (inc: Incident) =>
+    [entities.find((e) => e.entity_id === rootId(inc))?.name, rootId(inc), inc.severity, relTime(inc.created_at)]
+      .filter(Boolean)
+      .join(" \u00B7 ");
 
   const handleAnalyze = async (incidentId: string) => {
     try {
@@ -149,6 +174,9 @@ export default function AdminDashboardPage() {
   return (
     <AppShell
       campusHealth={10 - openCritical}
+      incidents={incidents}
+      entityNames={Object.fromEntries(entities.map((e) => [e.entity_id, e.name]))}
+      onSelectIncident={selectIncident}
       toasts={toasts}
       onDismissToast={(id) => setToasts((p) => p.filter((t) => t.id !== id))}
     >
@@ -252,7 +280,7 @@ export default function AdminDashboardPage() {
                   {incidents.map((inc) => (
                     <div
                       key={inc.incident_id}
-                      onClick={() => setSelectedIncident(inc)}
+                      onClick={() => selectIncident(inc)}
                       className={`p-3 border-2 cursor-pointer flex flex-wrap items-center justify-between gap-2 ${
                         selectedIncident?.incident_id === inc.incident_id
                           ? "bg-[var(--band)] border-[var(--gold)]"
@@ -282,7 +310,7 @@ export default function AdminDashboardPage() {
                   <StatusBadge status={selectedIncident.status} />
                   <p className="text-sm">{selectedIncident.description}</p>
                   <div className="text-xs text-[var(--mute)] space-y-1">
-                    <div>Entity: {(selectedIncident as any).source_entity_id || (selectedIncident as any).entity_id || "N/A"}</div>
+                    <div>Entity: {rootId(selectedIncident) || "N/A"}</div>
                     <div>Severity: {selectedIncident.severity}</div>
                   </div>
                   <BlockButton
@@ -327,10 +355,19 @@ export default function AdminDashboardPage() {
                   </BlockButton>
                 </div>
               </div>
+              {selectedIncident && (
+                <div ref={twinRef} className="mx-2 px-2 py-1 font-pixel text-[18px] bg-[var(--band)] border-2 border-[var(--gold)] flex justify-between gap-2">
+                  <span className="truncate">{selectedIncident.title}</span>
+                  <span className="text-[var(--mute)] shrink-0">
+                    {selectedEntityId ? rootId(selectedIncident) : `Location not on 3D map: ${rootId(selectedIncident)}`}
+                  </span>
+                </div>
+              )}
               <div className="h-[520px] w-full border-2 border-[var(--line)] overflow-hidden bg-[#0f1220]">
                 <CampusTwin
                   mode={twinMode}
                   selectedId={selectedEntityId}
+                  marker={selectedIncident && selectedEntityId ? selectedIncident.title : null}
                   statusById={entities.reduce<Record<string, EntityStatus>>((acc, ent) => {
                     const st = String(ent.operational_status || "").toUpperCase();
                     if (st === "UNAVAILABLE" || st === "FAILED") acc[ent.entity_id] = "failed";

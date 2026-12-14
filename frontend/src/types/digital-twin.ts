@@ -119,6 +119,8 @@ export interface Incident {
   severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
   status: "DETECTED" | "ANALYZING" | "RECOMMENDATION_READY" | "AWAITING_APPROVAL" | "APPROVED" | "EXECUTING" | "RESOLVED" | "VERIFIED" | "REJECTED";
   root_cause_entity_id: string;
+  root_entity_id?: string;
+  priority?: string;
   reported_by: string;
   source_type: ProvenanceSourceType;
   created_at: string;
