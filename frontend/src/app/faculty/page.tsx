@@ -10,8 +10,6 @@ import { PixelIcon } from "@/components/ui/PixelIcon";
 import { ToastMessage } from "@/components/ui/Toast";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/StateViews";
 import { DigitalTwinApi } from "@/services/api";
-import { AuthService } from "@/services/auth";
-import { API_BASE } from "@/services/config";
 import { CampusEntity, Incident } from "@/types/digital-twin";
 
 const HOTBAR_ITEMS: HotbarItem[] = [
@@ -26,6 +24,7 @@ export default function FacultyDashboardPage() {
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [impact, setImpact] = useState<Record<string, any[]>>({});
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const [selectedEntityId, setSelectedEntityId] = useState("");
@@ -42,6 +41,9 @@ export default function FacultyDashboardPage() {
       ]);
       setEntities(ents);
       setIncidents(incs);
+      const open = incs.filter((i) => !["RESOLVED", "CLOSED", "VERIFIED", "REJECTED", "DUPLICATE"].includes(i.status));
+      const analyses = await Promise.all(open.map((i) => DigitalTwinApi.getIncidentAnalysis(i.incident_id)));
+      setImpact(Object.fromEntries(open.map((i, k) => [i.incident_id, analyses[k]?.impact_analysis?.affected_entities ?? []])));
       if (ents.length > 0 && !selectedEntityId) {
         setSelectedEntityId(ents[0].entity_id);
       }
@@ -58,24 +60,16 @@ export default function FacultyDashboardPage() {
 
   const handleReport = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!description.trim()) return;
+    if (!description.trim() || !selectedEntityId) return;
     setSubmitting(true);
     try {
-      const session = AuthService.getSession();
-      const res = await fetch(`${API_BASE}/incidents`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(session?.token ? { Authorization: `Bearer ${session.token}` } : {}),
-        },
-        body: JSON.stringify({
-          title: `Academic disruption at ${selectedEntityId || "Campus"}`,
-          description: description.trim(),
-          severity: "HIGH",
-          source_entity_id: selectedEntityId || undefined,
-        }),
+      await DigitalTwinApi.createIncident({
+        title: `Academic disruption at ${selectedEntityId}`,
+        description: description.trim(),
+        root_entity_id: selectedEntityId,
+        priority: "HIGH",
+        source_type: "REPORTED",
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setDescription("");
       setToasts((p) => [
         ...p,
@@ -94,7 +88,7 @@ export default function FacultyDashboardPage() {
   };
 
   const openIncidents = incidents.filter(
-    (i) => !["RESOLVED", "CLOSED", "VERIFIED"].includes(String(i.status))
+    (i) => !["RESOLVED", "CLOSED", "VERIFIED", "REJECTED", "DUPLICATE"].includes(i.status)
   );
 
   return (
@@ -135,11 +129,18 @@ export default function FacultyDashboardPage() {
                     <StatusBadge status={inc.status} />
                   </div>
                   <p className="text-sm text-[var(--mute)]">{inc.description}</p>
-                  <div className="p-2 bg-[var(--band)] border-2 border-[var(--line)] flex flex-wrap items-center justify-between gap-2 font-pixel text-[18px]">
-                    <span>Affected Room: {(inc as any).source_entity_id || (inc as any).entity_id || "TBD"}</span>
-                    <span className="text-[var(--emerald)]">
-                      Relocation: Pending / Auto-assigned
-                    </span>
+                  <div className="p-2 bg-[var(--band)] border-2 border-[var(--line)] font-pixel text-[18px] space-y-1">
+                    <div>Origin: {inc.root_entity_id}</div>
+                    {(impact[inc.incident_id] ?? []).length === 0 ? (
+                      <div className="text-[var(--mute)]">No downstream impact analysed yet.</div>
+                    ) : (
+                      impact[inc.incident_id].map((a: any) => (
+                        <div key={a.affected_entity_id} className="flex flex-wrap justify-between gap-2">
+                          <span>{entities.find((e) => e.entity_id === a.affected_entity_id)?.name || a.affected_entity_id}</span>
+                          <span className="text-[var(--gold)]">{a.resulting_impact_state}</span>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </BlockPanel>
               ))

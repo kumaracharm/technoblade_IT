@@ -12,7 +12,6 @@ import { ToastMessage } from "@/components/ui/Toast";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/StateViews";
 import { DigitalTwinApi } from "@/services/api";
 import { AuthService } from "@/services/auth";
-import { API_BASE } from "@/services/config";
 import { CampusEntity, Incident } from "@/types/digital-twin";
 
 const CATEGORIES = [
@@ -60,7 +59,8 @@ export default function StudentDashboardPage() {
         DigitalTwinApi.getIncidents(),
       ]);
       setEntities(ents);
-      setIncidents(incs);
+      const me = AuthService.getSession()?.user.user_id;
+      setIncidents(incs.filter((i) => i.reported_by_user_id === me)); // own reports only
       if (ents.length > 0 && !selectedEntityId) {
         setSelectedEntityId(ents[0].entity_id);
       }
@@ -77,30 +77,17 @@ export default function StudentDashboardPage() {
 
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!description.trim()) return;
+    if (!description.trim() || !selectedEntityId) return;
     setSubmitting(true);
     try {
-      const session = AuthService.getSession();
-      const res = await fetch(`${API_BASE}/incidents`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(session?.token ? { Authorization: `Bearer ${session.token}` } : {}),
-        },
-        // Field names come from the backend schema: root_entity_id + priority.
-        body: JSON.stringify({
-          title: `${category} issue at ${selectedEntityId || "Campus"}`,
-          description: description.trim(),
-          root_entity_id: selectedEntityId,
-          priority: "HIGH",
-          source_type: "STUDENT_REPORTED",
-          metadata_json: { category: category.toUpperCase(), via: "student-portal" },
-        }),
+      await DigitalTwinApi.createIncident({
+        title: `${category} issue at ${selectedEntityId}`,
+        description: description.trim(),
+        root_entity_id: selectedEntityId,
+        priority: "HIGH",
+        source_type: "STUDENT_REPORTED",
+        metadata_json: { category: category.toUpperCase(), via: "student-portal" },
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || `HTTP ${res.status}`);
-      }
       setDescription("");
       addToast("Achievement unlocked!", "Report sent to TwinCraft Command.");
       await loadData();
@@ -114,7 +101,7 @@ export default function StudentDashboardPage() {
 
   const session = AuthService.getSession();
   const openCritical = incidents.filter(
-    (i) => i.severity === "CRITICAL" && !["RESOLVED", "CLOSED", "VERIFIED"].includes(String(i.status))
+    (i) => i.severity === "CRITICAL" && !["RESOLVED", "CLOSED", "VERIFIED", "REJECTED"].includes(String(i.status))
   ).length;
 
   return (
@@ -233,7 +220,7 @@ export default function StudentDashboardPage() {
                           {inc.title}
                         </div>
                         <div className="text-xs text-[var(--mute)]">
-                          {inc.incident_id} • {(inc as any).source_entity_id || (inc as any).entity_id || "Campus"}
+                          {inc.incident_id} • {inc.root_entity_id || "Campus"}
                         </div>
                       </div>
                       <StatusBadge status={inc.status} />
@@ -242,7 +229,7 @@ export default function StudentDashboardPage() {
                       <div className="pt-2 mt-2 border-t-2 border-[var(--line)] text-sm space-y-1">
                         <p>{inc.description}</p>
                         <div className="font-pixel text-[17px] text-[var(--cyan)]">
-                          Status: {inc.status} • Severity: {inc.severity}
+                          Status: {inc.status} • Priority: {inc.priority}
                         </div>
                       </div>
                     )}

@@ -117,11 +117,12 @@ export interface Incident {
   title: string;
   description: string;
   severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
-  status: "DETECTED" | "ANALYZING" | "RECOMMENDATION_READY" | "AWAITING_APPROVAL" | "APPROVED" | "EXECUTING" | "RESOLVED" | "VERIFIED" | "REJECTED";
+  status: string; // backend IncidentStatus: REPORTED, VALIDATING, CONFIRMED, ANALYZING, ... CLOSED, REJECTED
   root_cause_entity_id: string;
   root_entity_id?: string;
   priority?: string;
-  reported_by: string;
+  reported_by?: string;
+  reported_by_user_id?: string;
   source_type: ProvenanceSourceType;
   created_at: string;
   updated_at?: string;
@@ -137,8 +138,10 @@ export interface WorkOrder {
   description: string;
   department: string;
   assigned_to_user_id: string;
-  status: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "DISPATCHED" | "IN_PROGRESS" | "COMPLETED" | "VERIFIED" | "CANCELED";
-  priority: "EMERGENCY" | "HIGH" | "MEDIUM" | "ROUTINE";
+  status: "CREATED" | "ASSIGNED" | "IN_PROGRESS" | "PENDING_PARTS" | "COMPLETED" | "VERIFIED" | "CANCELLED";
+  priority: string;
+  target_entity_id?: string;
+  resolution_notes?: string | null;
   created_at: string;
 }
 

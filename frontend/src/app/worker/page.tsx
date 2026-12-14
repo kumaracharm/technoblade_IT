@@ -10,7 +10,16 @@ import { XpBar } from "@/components/ui/XpBar";
 import { ToastMessage } from "@/components/ui/Toast";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/StateViews";
 import { DigitalTwinApi } from "@/services/api";
+import { AuthService } from "@/services/auth";
 import { WorkOrder } from "@/types/digital-twin";
+
+// Next steps a technician may take (backend enum WorkOrderStatus; it rejects nothing itself, so the UI enforces order).
+const NEXT: Record<string, { to: string; label: string }[]> = {
+  CREATED: [{ to: "IN_PROGRESS", label: "Start" }],
+  ASSIGNED: [{ to: "IN_PROGRESS", label: "Start" }],
+  IN_PROGRESS: [{ to: "PENDING_PARTS", label: "Waiting for parts" }, { to: "COMPLETED", label: "Complete" }],
+  PENDING_PARTS: [{ to: "IN_PROGRESS", label: "Resume" }],
+}
 
 const HOTBAR_ITEMS: HotbarItem[] = [
   { id: "tasks", label: "My tasks", icon: "pickaxe" },
@@ -24,6 +33,8 @@ function getTaskProgress(status: string): number {
       return 100;
     case "IN_PROGRESS":
       return 60;
+    case "PENDING_PARTS":
+      return 45;
     case "ASSIGNED":
       return 25;
     default:
@@ -34,7 +45,6 @@ function getTaskProgress(status: string): number {
 export default function WorkerDashboardPage() {
   const [activeTab, setActiveTab] = useState("tasks");
   const [tasks, setTasks] = useState<WorkOrder[]>([]);
-  const [acknowledgedIds, setAcknowledgedIds] = useState<Record<string, boolean>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +55,9 @@ export default function WorkerDashboardPage() {
     setError(null);
     try {
       const data = await DigitalTwinApi.getWorkOrders();
-      setTasks(data);
+      const me = AuthService.getSession()?.user;
+      // Technicians only see their own; other roles opening this page see all.
+      setTasks(me?.role === "TECHNICIAN" ? data.filter((w) => w.assigned_to_user_id === me.user_id) : data);
     } catch (err: any) {
       setError(err?.message || "Failed to load work orders");
     } finally {
@@ -57,9 +69,9 @@ export default function WorkerDashboardPage() {
     loadTasks();
   }, [loadTasks]);
 
-  const handleStatusChange = async (id: string, nextStatus: "IN_PROGRESS" | "COMPLETED") => {
+  const handleStatusChange = async (id: string, nextStatus: string) => {
     try {
-      await DigitalTwinApi.updateWorkOrderStatus(id, nextStatus, notes[id]);
+      await DigitalTwinApi.updateWorkOrderStatus(id, nextStatus, notes[id]); // throws backend detail on 4xx
       setToasts((p) => [
         ...p,
         {
@@ -105,8 +117,7 @@ export default function WorkerDashboardPage() {
               <EmptyState message="No tasks assigned" hint="You are all caught up." />
             ) : (
               tasks.map((task) => {
-                const isAck = acknowledgedIds[task.work_order_id];
-                const progress = getTaskProgress(task.status);
+                                const progress = getTaskProgress(task.status);
                 return (
                   <BlockPanel key={task.work_order_id} animate className="space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -116,7 +127,7 @@ export default function WorkerDashboardPage() {
                         </div>
                         <div className="text-xs text-[var(--mute)]">
                           {task.work_order_id} • Priority: {task.priority} • Location:{" "}
-                          {(task as any).target_entity_id || (task as any).entity_id || "Campus"}
+                          {task.target_entity_id || "Campus"}
                         </div>
                       </div>
                       <StatusBadge status={task.status} />
@@ -135,33 +146,19 @@ export default function WorkerDashboardPage() {
                     />
 
                     <div className="flex flex-wrap gap-2">
-                      <BlockButton
-                        size="sm"
-                        variant={isAck ? "gold" : "neutral"}
-                        onClick={() =>
-                          setAcknowledgedIds((p) => ({ ...p, [task.work_order_id]: true }))
-                        }
-                      >
-                        {isAck ? "Acknowledged (Local)" : "Acknowledge (Local preview)"}
-                      </BlockButton>
-
-                      <BlockButton
-                        size="sm"
-                        variant="gold"
-                        disabled={task.status === "IN_PROGRESS" || task.status === "COMPLETED"}
-                        onClick={() => handleStatusChange(task.work_order_id, "IN_PROGRESS")}
-                      >
-                        Start
-                      </BlockButton>
-
-                      <BlockButton
-                        size="sm"
-                        variant="primary"
-                        disabled={task.status === "COMPLETED"}
-                        onClick={() => handleStatusChange(task.work_order_id, "COMPLETED")}
-                      >
-                        Complete
-                      </BlockButton>
+                      {(NEXT[task.status] || []).map((n) => (
+                        <BlockButton
+                          key={n.to}
+                          size="sm"
+                          variant={n.to === "COMPLETED" ? "primary" : "gold"}
+                          onClick={() => handleStatusChange(task.work_order_id, n.to)}
+                        >
+                          {n.label}
+                        </BlockButton>
+                      ))}
+                      {!NEXT[task.status] && (
+                        <span className="font-pixel text-[18px] text-[var(--mute)]">No further action ({task.status})</span>
+                      )}
                     </div>
                   </BlockPanel>
                 );

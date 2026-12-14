@@ -38,46 +38,57 @@ const DEFAULT_HEADERS = new Proxy({} as Record<string, string>, {
     Object.getOwnPropertyDescriptor(getAuthHeaders(), prop),
 });
 
+async function errDetail(res: Response): Promise<string> {
+  const e = await res.json().catch(() => ({}));
+  const d = e.detail;
+  return (typeof d === "string" ? d : d ? JSON.stringify(d) : "") || `HTTP ${res.status}`;
+}
+
 export class DigitalTwinApi {
   static async getWorkOrders(): Promise<WorkOrder[]> {
-    try {
-      const res = await fetch(`${API_BASE}/work-orders`, {
-        headers: DEFAULT_HEADERS,
-        cache: "no-store",
-      });
-      if (!res.ok) return [];
-      const data = await res.json();
-      return Array.isArray(data) ? data : data.work_orders || [];
-    } catch {
-      return [];
-    }
+    const res = await fetch(`${API_BASE}/work-orders`, { headers: DEFAULT_HEADERS, cache: "no-store" });
+    if (!res.ok) throw new Error(await errDetail(res));
+    const data = await res.json();
+    return Array.isArray(data) ? data : data.work_orders || [];
   }
 
-  static async updateWorkOrderStatus(
-    workOrderId: string,
-    status: string,
-    notes?: string
-  ): Promise<boolean> {
+  /** PATCH /work-orders/{id}. Throws the backend's detail on 4xx. */
+  static async updateWorkOrderStatus(workOrderId: string, status: string, notes?: string): Promise<any> {
     const res = await fetch(`${API_BASE}/work-orders/${workOrderId}`, {
       method: "PATCH",
       headers: DEFAULT_HEADERS,
-      body: JSON.stringify({ status, notes }),
+      body: JSON.stringify({ status, ...(notes ? { resolution_notes: notes } : {}) }),
     });
-    return res.ok;
+    if (!res.ok) throw new Error(await errDetail(res));
+    return res.json();
+  }
+
+  /** Impact analysis for an incident: affected_entities with resulting_impact_state. */
+  static async getIncidentAnalysis(incidentId: string): Promise<any> {
+    const res = await fetch(`${API_BASE}/incidents/${incidentId}/analysis`, { headers: DEFAULT_HEADERS, cache: "no-store" });
+    if (res.status === 404) return null; // not analysed yet
+    if (!res.ok) throw new Error(await errDetail(res));
+    return res.json();
+  }
+
+  static async createIncident(body: {
+    title: string;
+    description: string;
+    root_entity_id: string;
+    priority: string;
+    source_type?: string;
+    metadata_json?: Record<string, any>;
+  }): Promise<Incident> {
+    const res = await fetch(`${API_BASE}/incidents`, { method: "POST", headers: DEFAULT_HEADERS, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(await errDetail(res));
+    return res.json();
   }
 
   static async getInboxMessages(): Promise<any[]> {
-    try {
-      const res = await fetch(`${API_BASE}/inbox/messages`, {
-        headers: DEFAULT_HEADERS,
-        cache: "no-store",
-      });
-      if (!res.ok) return [];
-      const data = await res.json();
-      return Array.isArray(data) ? data : data.messages || [];
-    } catch {
-      return [];
-    }
+    const res = await fetch(`${API_BASE}/inbox/messages`, { headers: DEFAULT_HEADERS, cache: "no-store" });
+    if (!res.ok) throw new Error(await errDetail(res));
+    const data = await res.json();
+    return Array.isArray(data) ? data : data.messages || [];
   }
   /**
    * Fetch all campus entities with operational state
@@ -94,8 +105,7 @@ export class DigitalTwinApi {
     }
       return await res.json();
     } catch (err) {
-      console.warn("Using offline fallback entities:", err);
-      return [];
+      throw err;
     }
   }
 
