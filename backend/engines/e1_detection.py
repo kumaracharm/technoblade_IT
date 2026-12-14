@@ -11,6 +11,12 @@ from backend.schemas.event import TelemetryEventCreate
 from backend.schemas.engines import DetectionResult, DetectionEvidence
 
 # Known metric operational thresholds (nominal, min_warning, max_warning, min_critical, max_critical)
+# Physically possible values; anything outside is a broken sensor, not a campus fault.
+PLAUSIBLE_RANGE = {
+    "voltage_v": (0, 1000), "current_a": (0, 5000), "active_power_kw": (0, 10000),
+    "temperature_c": (-40, 150), "network_latency_ms": (0, 60000), "packet_loss_pct": (0, 100),
+}
+
 METRIC_THRESHOLDS = {
     "voltage_v": {"min_critical": 360.0, "min_warning": 390.0, "nominal": 415.0, "max_warning": 435.0, "max_critical": 450.0},
     "current_a": {"max_warning": 350.0, "max_critical": 400.0, "nominal": 150.0},
@@ -60,6 +66,9 @@ class AnomalyDetectionEngine:
             return False, "Telemetry value is NaN or Inf"
         if not event.entity_id or not event.metric_name:
             return False, "Entity ID and metric name cannot be empty"
+        lo, hi = PLAUSIBLE_RANGE.get(event.metric_name.lower(), (-math.inf, math.inf))
+        if not lo <= event.value <= hi:
+            return False, f"Implausible {event.metric_name}={event.value} (sensor glitch, outside {lo}..{hi})"
         return True, None
 
     def evaluate_thresholds(self, metric_name: str, value: float) -> Tuple[bool, Optional[str], Optional[DetectionEvidence]]:

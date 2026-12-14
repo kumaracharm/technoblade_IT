@@ -82,3 +82,14 @@ def test_dashboard_feed_shows_real_values_and_offline_label():
     out = live.overlay({**tick, "telemetry": {"voltage_v": 415.0}}, now=late)
     assert out["voltage_v"] == 401.5 and out["source"] == "SENSOR OFFLINE" and out["status"] == "SENSOR_OFFLINE"
     live.reset()
+
+
+def test_garbage_rejected_and_critical_fault_opens_one_incident(db_session):
+    from backend.streaming import live
+    live.reset()
+    r = event_service.ingest_event(db_session, TelemetryEventCreate(entity_id="METER-FEEDER-F1", metric_name="voltage_v", value=1e6))
+    assert r.validation_passed is False and live.overlay({"voltage_v": 415.0}) == {"voltage_v": 415.0}
+    for _ in range(3):  # sustained fault: still one open incident
+        event_service.ingest_event(db_session, TelemetryEventCreate(entity_id="METER-FEEDER-F1", metric_name="voltage_v", value=340.0))
+    assert db_session.query(IncidentModel).filter_by(title="Sensor fault: METER-FEEDER-F1 voltage_v").count() == 1
+    live.reset()

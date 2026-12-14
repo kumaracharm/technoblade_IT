@@ -15,6 +15,27 @@ logger = logging.getLogger("omnis_x.heartbeat")
 HUMAN_SOURCES = {ProvenanceSourceType.REPORTED, ProvenanceSourceType.STUDENT_REPORTED}
 
 
+CLOSED = ("RESOLVED", "CLOSED", "REJECTED")
+
+
+def open_incident(db, entity_id, title, description, source_type, priority):
+    """Create an incident unless the same one is still open (flapping sensors don't spam the inbox)."""
+    from backend.models.incident import IncidentModel
+    from backend.schemas.incident import IncidentCreate
+    from backend.services.incident_service import incident_service
+    if db.query(IncidentModel).filter(IncidentModel.root_entity_id == entity_id, IncidentModel.title == title,
+                                      IncidentModel.status.notin_(CLOSED)).first():
+        return None
+    try:
+        return incident_service.create_incident(db, IncidentCreate(
+            title=title, description=description, root_entity_id=entity_id,
+            source_type=source_type, priority=priority))
+    except Exception:  # unknown entity etc.: log, never break ingestion
+        logger.exception("could not open incident %r", title)
+        db.rollback()
+        return None
+
+
 class SensorHeartbeat:
     def __init__(self):
         self._lock = threading.Lock()
@@ -41,9 +62,7 @@ class SensorHeartbeat:
         if event.source_type in HUMAN_SOURCES:
             return
         from backend.models.entity import EntityModel
-        from backend.streaming import live
         now = now or datetime.utcnow()
-        live.record(event, now)
         with self._lock:
             first = event.entity_id not in self._seen
             st = self._seen.setdefault(event.entity_id, {"prev_status": None})
@@ -62,8 +81,6 @@ class SensorHeartbeat:
     def check(self, db, now: Optional[datetime] = None) -> list:
         """Marks stale sensors UNKNOWN + one incident each. Returns newly-offline ids."""
         from backend.models.entity import EntityModel
-        from backend.schemas.incident import IncidentCreate
-        from backend.services.incident_service import incident_service
         now = now or datetime.utcnow()
         limit = timedelta(seconds=settings.SENSOR_STALE_SECONDS)
         with self._lock:
@@ -78,12 +95,10 @@ class SensorHeartbeat:
             self._set_status(db, ent, OperationalStatus.UNKNOWN.value)
             with self._lock:
                 self._seen[eid]["prev_status"] = prev
-            incident_service.create_incident(db, IncidentCreate(
-                title=f"Sensor offline: {eid}",
-                description=f"No telemetry from {eid} for over {settings.SENSOR_STALE_SECONDS}s. "
-                            f"Status set to UNKNOWN (was {prev}); readings are not assumed to be zero.",
-                root_entity_id=eid, source_type=src, priority=CriticalityLevel.MEDIUM,
-            ))
+            open_incident(db, eid, f"Sensor offline: {eid}",
+                          f"No telemetry from {eid} for over {settings.SENSOR_STALE_SECONDS}s. "
+                          f"Status set to UNKNOWN (was {prev}); readings are not assumed to be zero.",
+                          src, CriticalityLevel.MEDIUM)
             logger.warning("Sensor %s offline -> UNKNOWN (was %s)", eid, prev)
             done.append(eid)
         return done

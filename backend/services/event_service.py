@@ -13,7 +13,9 @@ from backend.models.entity import EntityModel
 from backend.schemas.event import TelemetryEventCreate
 from backend.schemas.engines import DetectionResult
 from backend.engines import detection_engine
-from backend.streaming.heartbeat import heartbeat
+from backend.streaming.heartbeat import heartbeat, open_incident
+from backend.streaming import live
+from backend.schemas.common import CriticalityLevel
 
 
 class EventService:
@@ -41,13 +43,19 @@ class EventService:
             timestamp=event_in.timestamp,
             source_type=event_in.source_type.value if hasattr(event_in.source_type, "value") else str(event_in.source_type),
             source_id=event_in.source_id,
-            quality=event_in.quality,
+            quality=event_in.quality if result.validation_passed else 0.0,  # 0 = rejected reading
             raw_payload=event_in.raw_payload,
         )
         db.add(model)
         db.commit()
 
-        heartbeat.on_event(db, event_in)
+        heartbeat.on_event(db, event_in)  # even a garbage reading proves the sensor is connected
+        if result.validation_passed:
+            live.record(event_in)
+        if result.is_anomaly and (result.anomaly_type or "").startswith("CRITICAL"):
+            open_incident(db, event_in.entity_id, f"Sensor fault: {event_in.entity_id} {event_in.metric_name}",
+                          f"{result.anomaly_type}: {event_in.metric_name}={event_in.value}{event_in.unit}",
+                          event_in.source_type, CriticalityLevel.HIGH)
         return result
 
     def get_events(
