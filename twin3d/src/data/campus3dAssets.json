@@ -1,0 +1,10 @@
+[
+  { "id": "OFF-301-DEAN",         "label": "Dean's office", "kind": "OFFICE",     "parent": "FLOOR-2" },
+  { "id": "OFF-301-DEAN-PC-01",   "label": "PC 01",         "kind": "COMPUTER",   "parent": "OFF-301-DEAN" },
+  { "id": "OFF-301-DEAN-PRINTER", "label": "Printer",       "kind": "PRINTER",    "parent": "OFF-301-DEAN" },
+  { "id": "LAB-03-COMP-PC-01",    "label": "PC 01",         "kind": "COMPUTER",   "parent": "LAB-03-COMP" },
+  { "id": "LAB-03-COMP-PC-02",    "label": "PC 02",         "kind": "COMPUTER",   "parent": "LAB-03-COMP" },
+  { "id": "LAB-03-COMP-AC-01",    "label": "AC",            "kind": "AC",         "parent": "LAB-03-COMP" },
+  { "id": "EQ-PROJ-CR201",        "label": "Projector",     "kind": "PROJECTOR",  "parent": "CR-201" },
+  { "id": "CR-201-SMARTBOARD",    "label": "Smart board",   "kind": "SMARTBOARD", "parent": "CR-201" }
+]
