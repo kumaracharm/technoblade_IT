@@ -175,6 +175,21 @@ export default function AdminDashboardPage() {
     }
   };
 
+  // Technician finished: admin confirms the fix, which closes the incident and restores the entity.
+  const handleVerify = async (incidentId: string) => {
+    if (busy) return;
+    setBusy(incidentId);
+    try {
+      await DigitalTwinApi.verifyResolution(incidentId, "Verified and closed by admin");
+      addToast("Incident closed", `${incidentId} verified and closed.`, "emerald");
+    } catch (err: any) {
+      addToast("Close failed", err?.message || "Could not verify incident", "red");
+    } finally {
+      await loadAll(true);
+      setBusy(null);
+    }
+  };
+
   const [plans, setPlans] = useState<Record<string, string>>({});
   const [planErrs, setPlanErrs] = useState<Record<string, string>>({});
   const planReq = useRef<Set<string>>(new Set());
@@ -210,6 +225,7 @@ export default function AdminDashboardPage() {
     (i) => i.status === "AWAITING_APPROVAL" || i.status === "RECOMMENDATION_READY"
   );
   const newReports = incidents.filter((i) => i.status === "REPORTED");
+  const toVerify = incidents.filter((i) => i.status === "VERIFICATION");
   // Collapse repeated reports (e.g. "Sensor offline: X" re-raised) into one row with a count.
   const newGroups = Object.values(
     newReports.reduce<Record<string, Incident[]>>((acc, i) => {
@@ -242,7 +258,7 @@ export default function AdminDashboardPage() {
           <Hotbar
             items={HOTBAR_ITEMS.map((item) =>
               item.id === "approvals"
-                ? { ...item, badge: awaitingApproval.length + newReports.length }
+                ? { ...item, badge: awaitingApproval.length + newReports.length + toVerify.length }
                 : item
             )}
             activeId={activeTab}
@@ -485,9 +501,9 @@ export default function AdminDashboardPage() {
         {activeTab === "approvals" && (
           <div className="space-y-4">
             <div className="font-pixel text-[20px] text-[var(--mute)]">
-              {awaitingApproval.length} to approve · {newReports.length} new reports to analyze
+              {awaitingApproval.length} to approve · {newReports.length} new reports to analyze · {toVerify.length} fixed, to close
             </div>
-            {awaitingApproval.length === 0 && newReports.length === 0 ? (
+            {awaitingApproval.length === 0 && newReports.length === 0 && toVerify.length === 0 ? (
               <EmptyState
                 message="No pending approvals"
                 hint="Run cascade analysis on an incident to generate recovery recommendations."
@@ -552,6 +568,19 @@ export default function AdminDashboardPage() {
                 </BlockPanel>
               ))
             )}
+            {toVerify.map((inc) => (
+              <BlockPanel key={inc.incident_id} animate tone="band" className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-pixel text-[22px]">{inc.title}</div>
+                    <div className="text-xs text-[var(--mute)]">{inc.incident_id} · {sev(inc)} · {rootId(inc)} · technician marked the work done</div>
+                  </div>
+                  <BlockButton variant="primary" size="sm" disabled={!!busy} onClick={() => handleVerify(inc.incident_id)}>
+                    {busy === inc.incident_id ? "Closing..." : "Verify & Close"}
+                  </BlockButton>
+                </div>
+              </BlockPanel>
+            ))}
             {newGroups.map((g) => { const inc = g[0]; return (
               <BlockPanel key={inc.incident_id} animate tone="band" className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
