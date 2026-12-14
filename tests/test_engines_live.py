@@ -66,3 +66,21 @@ def test_analyze_non_reported_is_clear_4xx(db_session):
     with pytest.raises(HTTPException) as e:
         incident_service.analyze_incident(db_session, inc.incident_id, "USR-SUPER-ADMIN")
     assert 400 <= e.value.status_code < 500 and "REPORTED" in str(e.value.detail)
+
+
+def test_no_work_order_before_admin_approves(db_session):
+    from backend.models.incident import WorkOrderModel
+    from backend.schemas.common import RoleEnum
+    count = lambda i: db_session.query(WorkOrderModel).filter_by(incident_id=i).count()
+    inc = incident_service.create_incident(db_session, IncidentCreate(
+        title="Sensor fault: X FEEDER-LABS-F1", description="d", root_entity_id="FEEDER-LABS-F1"), user_id="USR-SUPER-ADMIN")
+    iid = inc.incident_id
+    with pytest.raises(HTTPException) as e:  # unanalyzed: cannot approve
+        incident_service.approve_recommendation(db_session, iid, None, "USR-SUPER-ADMIN", RoleEnum.SUPER_ADMIN)
+    assert e.value.status_code == 409 and count(iid) == 0
+    incident_service.analyze_incident(db_session, iid, "USR-SUPER-ADMIN")
+    db_session.refresh(inc)
+    assert inc.status in ("AWAITING_APPROVAL", "RECOMMENDATION_READY") and count(iid) == 0  # analysis alone creates nothing
+    incident_service.approve_recommendation(db_session, iid, None, "USR-SUPER-ADMIN", RoleEnum.SUPER_ADMIN)
+    db_session.refresh(inc)
+    assert inc.status == "ASSIGNED" and count(iid) == 1

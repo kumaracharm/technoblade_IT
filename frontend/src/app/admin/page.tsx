@@ -177,6 +177,19 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const [plans, setPlans] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const session = AuthService.getSession();
+    incidents
+      .filter((i) => ["AWAITING_APPROVAL", "RECOMMENDATION_READY"].includes(i.status) && !(i.incident_id in plans))
+      .forEach((i) =>
+        fetch(`${API_BASE}/incidents/${i.incident_id}/analysis`, { headers: session?.token ? { Authorization: `Bearer ${session.token}` } : {} })
+          .then((r) => (r.ok ? r.json() : Promise.reject()))
+          .then((p) => setPlans((c) => ({ ...c, [i.incident_id]: p.recommended_alternative ? `${p.recommended_alternative.title}: ${p.recommended_alternative.description}` : "No feasible alternative; manual decision needed." })))
+          .catch(() => setPlans((c) => ({ ...c, [i.incident_id]: "unavailable" })))
+      );
+  }, [incidents, plans]);
+
   const openIncidents = incidents.filter(
     (i) => !CLOSED.includes(String(i.status))
   );
@@ -184,6 +197,7 @@ export default function AdminDashboardPage() {
   const awaitingApproval = incidents.filter(
     (i) => i.status === "AWAITING_APPROVAL" || i.status === "RECOMMENDATION_READY"
   );
+  const newReports = incidents.filter((i) => i.status === "REPORTED");
   const selectedEntity = entities.find((e) => e.entity_id === selectedEntityId) || null;
 
   return (
@@ -445,7 +459,20 @@ export default function AdminDashboardPage() {
         {/* 4. APPROVALS */}
         {activeTab === "approvals" && (
           <div className="space-y-4">
-            {awaitingApproval.length === 0 ? (
+            {newReports.map((inc) => (
+              <BlockPanel key={inc.incident_id} animate tone="band" className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-pixel text-[22px]">{inc.title}</div>
+                    <div className="text-xs text-[var(--mute)]">{inc.incident_id} \u00B7 {sev(inc)} \u00B7 {rootId(inc)} \u00B7 new report, no work order until you approve</div>
+                  </div>
+                  <BlockButton variant="gold" size="sm" disabled={!!busy} onClick={() => handleAnalyze(inc.incident_id)}>
+                    {busy === inc.incident_id ? "Analyzing..." : "Analyze"}
+                  </BlockButton>
+                </div>
+              </BlockPanel>
+            ))}
+            {awaitingApproval.length === 0 && newReports.length === 0 ? (
               <EmptyState
                 message="No pending approvals"
                 hint="Run cascade analysis on an incident to generate recovery recommendations."
@@ -461,6 +488,10 @@ export default function AdminDashboardPage() {
                     <StatusBadge status={inc.status} />
                   </div>
                   <p className="text-sm">{inc.description}</p>
+                  <div className="text-sm border-2 border-[var(--line)] bg-[var(--band)] p-2">
+                    <span className="font-pixel">E7 recommendation: </span>
+                    {plans[inc.incident_id] ?? "loading..."}
+                  </div>
 
                   {showRejectInput === inc.incident_id && (
                     <input

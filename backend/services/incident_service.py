@@ -328,30 +328,29 @@ class IncidentService:
         if not incident:
             raise HTTPException(status_code=404, detail="Incident not found.")
 
+        # Human gate: only an analyzed plan awaiting sign-off can be approved.
+        if incident.status not in (IncidentStatus.AWAITING_APPROVAL.value, IncidentStatus.RECOMMENDATION_READY.value):
+            raise HTTPException(status_code=409, detail=f"Incident {incident_id} is {incident.status}; run analysis first, only AWAITING_APPROVAL / RECOMMENDATION_READY plans can be approved.")
+
         # Check pending approval for this role
         approvals = db.query(ApprovalModel).filter_by(
             incident_id=incident_id,
             status=ApprovalStatus.PENDING.value,
         ).all()
 
-        matching_approval = None
-        for a in approvals:
-            if a.required_role == user_role.value or user_role in [RoleEnum.PRINCIPAL, RoleEnum.SUPER_ADMIN]:
-                matching_approval = a
-                break
-
-        if not matching_approval and approvals:
+        # SUPER_ADMIN / PRINCIPAL sign every pending requirement in one click; other roles only their own.
+        matching = [a for a in approvals if a.required_role == user_role.value or user_role in [RoleEnum.PRINCIPAL, RoleEnum.SUPER_ADMIN]]
+        if not matching and approvals:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"User role {user_role.value} does not have authority to approve pending sign-off requirements: {[a.required_role for a in approvals]}",
             )
-
-        if matching_approval:
-            matching_approval.status = ApprovalStatus.APPROVED.value
-            matching_approval.approved_by_user_id = user_id
-            matching_approval.comments = comments
-            matching_approval.timestamp = datetime.utcnow()
-            db.commit()
+        for m in matching:
+            m.status = ApprovalStatus.APPROVED.value
+            m.approved_by_user_id = user_id
+            m.comments = comments
+            m.timestamp = datetime.utcnow()
+        db.commit()
 
         # Check if all approvals now fulfilled
         remaining = db.query(ApprovalModel).filter_by(
@@ -413,6 +412,11 @@ class IncidentService:
         wo_in: WorkOrderCreate,
         user_id: Optional[str] = None,
     ) -> WorkOrderModel:
+        inc = db.query(IncidentModel).filter_by(incident_id=wo_in.incident_id).first()
+        if not inc:
+            raise HTTPException(status_code=404, detail="Incident not found.")
+        if inc.status not in (IncidentStatus.ASSIGNED.value, IncidentStatus.IN_PROGRESS.value, IncidentStatus.VERIFICATION.value):
+            raise HTTPException(status_code=409, detail=f"Incident {inc.incident_id} is {inc.status}; work orders need an approved plan.")
         wo_id = wo_in.work_order_id or f"WO-{uuid.uuid4().hex[:8].upper()}"
         wo = WorkOrderModel(
             work_order_id=wo_id,
