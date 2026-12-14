@@ -331,8 +331,9 @@ export default function AdminDashboardPage() {
         )}
 
         {/* 3. TWIN */}
-        {activeTab === "twin" && (
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+        {/* twin stays mounted (hidden) so switching to it doesn't rebuild the 3D scene */}
+        {(
+          <div className={`grid grid-cols-1 lg:grid-cols-4 gap-4 ${activeTab === "twin" ? "" : "hidden"}`}>
             <BlockPanel animate className="lg:col-span-3 p-2 space-y-2">
               <div className="flex items-center justify-between px-2 pt-1">
                 <span className="font-pixel text-[20px]">

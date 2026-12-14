@@ -134,7 +134,8 @@ export const CameraController: React.FC<CameraControllerProps> = ({
   useFrame((_, delta) => {
     if (!isTransitioning.current) return;
 
-    const alpha = 1 - Math.exp(-7.5 * Math.min(delta, 0.1));
+    // fast and frame-rate independent: ~90% of the way in 0.15 s even on a slow GPU
+    const alpha = 1 - Math.exp(-16 * Math.min(delta, 0.25));
     camera.position.lerp(targetCameraPos.current, alpha);
 
     if (controls && controls.target) {
@@ -143,9 +144,12 @@ export const CameraController: React.FC<CameraControllerProps> = ({
     }
 
     if (
-      camera.position.distanceTo(targetCameraPos.current) < 0.1 &&
-      (controls && controls.target ? controls.target.distanceTo(targetLookAt.current) < 0.1 : true)
+      camera.position.distanceTo(targetCameraPos.current) < 0.5 &&
+      (controls && controls.target ? controls.target.distanceTo(targetLookAt.current) < 0.5 : true)
     ) {
+      // snap the last bit instead of easing forever
+      camera.position.copy(targetCameraPos.current);
+      if (controls && controls.target) { controls.target.copy(targetLookAt.current); controls.update(); }
       isTransitioning.current = false;
     }
   });
