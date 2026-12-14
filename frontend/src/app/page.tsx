@@ -3,26 +3,13 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AuthService, DEMO_ACCOUNTS, DemoAccountMeta, DemoRole } from "@/services/auth";
+import { dashboardRoute as getDashboardRoute } from "@/lib/roleGuard";
 import { API_BASE } from "@/services/config";
 import { BlockPanel } from "@/components/ui/BlockPanel";
 import { BlockButton } from "@/components/ui/BlockButton";
 import { PixelIcon, PixelIconName } from "@/components/ui/PixelIcon";
 import { PixelAvatar } from "@/components/ui/PixelAvatar";
 
-function getDashboardRoute(role: DemoRole): string {
-  switch (role) {
-    case "STUDENT":
-      return "/student";
-    case "HOD_ACADEMIC":
-      return "/faculty";
-    case "TECHNICIAN":
-      return "/worker";
-    case "SUPER_ADMIN":
-    case "FACILITY_MANAGER":
-    default:
-      return "/admin";
-  }
-}
 
 const ROLE_ICONS: Record<DemoRole, PixelIconName> = {
   STUDENT: "phone",
@@ -70,13 +57,13 @@ export default function LoginPage() {
           user_id: data.user_id,
           username: data.username || selected.username,
           full_name: data.full_name || selected.fullName,
-          role: selected.role,
+          role: (data.role as DemoRole) || selected.role,
           department: data.department || selected.department,
           permissions: data.permissions || selected.capabilities,
         },
         expiresAt: Date.now() + 8 * 60 * 60 * 1000,
       });
-      router.push(getDashboardRoute(selected.role));
+      router.push(getDashboardRoute((data.role as DemoRole) || selected.role));
     } catch (err: any) {
       // Never enter with a fake token: it would answer 401 on every data call.
       setError(

@@ -22,6 +22,7 @@ export function ReportIncidentModal({
   const [reporterRole, setReporterRole] = useState("STUDENT");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedIncident, setSubmittedIncident] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -30,6 +31,7 @@ export function ReportIncidentModal({
     if (!title.trim() || !description.trim()) return;
 
     setIsSubmitting(true);
+    setError(null);
     try {
       const res = await DigitalTwinApi.reportIncident({
         title,
@@ -40,18 +42,8 @@ export function ReportIncidentModal({
       });
       setSubmittedIncident(res);
       if (onIncidentReported) onIncidentReported(res);
-    } catch (err) {
-      console.warn("Report error:", err);
-      // Fallback response for rapid offline responsiveness
-      const mock = {
-        incident_id: `INC-REP-${Date.now().toString().slice(-4)}`,
-        title,
-        status: "REPORTED",
-        severity,
-        source_entity_id: sourceEntityId,
-      };
-      setSubmittedIncident(mock);
-      if (onIncidentReported) onIncidentReported(mock);
+    } catch (err: any) {
+      setError(err?.message || "Could not submit the report"); // never fake a reference ID
     } finally {
       setIsSubmitting(false);
     }
@@ -191,6 +183,8 @@ export function ReportIncidentModal({
                 className="w-full bg-[#191B24] border border-[#2D303E] focus:border-[#D4AF37] rounded p-2.5 text-xs text-[#E2E1E6] focus:outline-none placeholder-[#5A5565]"
               />
             </div>
+
+            {error && <div className="p-2 border border-red-500/50 text-red-400 text-[11px]">{error}</div>}
 
             {/* Actions */}
             <div className="flex items-center justify-between pt-3 border-t border-[#252833]">

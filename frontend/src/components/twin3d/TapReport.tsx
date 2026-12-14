@@ -48,7 +48,7 @@ export function TapReport({ target, onClose }: { target: ReportTarget; onClose: 
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) throw new Error(typeof body?.detail === "string" ? body.detail : JSON.stringify(body?.detail ?? res.statusText));
-      setMsg({ ok: true, text: `Reported. Incident ${body?.id ?? ""}` });
+      setMsg({ ok: true, text: `Reported. Incident ${body?.incident_id ?? ""}` });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : "Request failed" });
     } finally {

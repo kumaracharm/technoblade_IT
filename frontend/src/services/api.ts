@@ -23,9 +23,6 @@ export function getAuthHeaders(): Record<string, string> {
   const session = AuthService.getSession();
   if (session?.token) {
     headers["Authorization"] = `Bearer ${session.token}`;
-    headers["X-User-Id"] = session.user.user_id;
-  } else {
-    headers["X-User-Id"] = "USR-SUPER-ADMIN";
   }
   return headers;
 }
@@ -39,9 +36,22 @@ const DEFAULT_HEADERS = new Proxy({} as Record<string, string>, {
 });
 
 async function errDetail(res: Response): Promise<string> {
+  if (res.status === 401 && typeof window !== "undefined") {
+    // Token expired or invalid: drop the session so the user logs in again instead of seeing silent failures.
+    AuthService.logout();
+    window.location.href = "/";
+    return "Session expired. Please log in again.";
+  }
   const e = await res.json().catch(() => ({}));
   const d = e.detail;
-  return (typeof d === "string" ? d : d ? JSON.stringify(d) : "") || `HTTP ${res.status}`;
+  const text = Array.isArray(d)
+    ? d.map((x: any) => `${(x.loc || []).slice(1).join(".")}: ${x.msg}`).join("; ")
+    : typeof d === "string"
+    ? d
+    : d
+    ? JSON.stringify(d)
+    : "";
+  return text ? `${text} (HTTP ${res.status})` : `HTTP ${res.status}`;
 }
 
 export class DigitalTwinApi {
@@ -99,10 +109,7 @@ export class DigitalTwinApi {
         headers: DEFAULT_HEADERS,
         cache: "no-store",
       });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+      if (!res.ok) throw new Error(await errDetail(res));
       return await res.json();
     } catch (err) {
       throw err;
@@ -118,10 +125,7 @@ export class DigitalTwinApi {
         headers: DEFAULT_HEADERS,
         cache: "no-store",
       });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+      if (!res.ok) throw new Error(await errDetail(res));
       return await res.json();
     } catch (err) {
       console.warn(`Error fetching entity ${entityId}:`, err);
@@ -133,40 +137,24 @@ export class DigitalTwinApi {
    * Fetch all dependency relationships
    */
   static async getRelationships(): Promise<EntityRelationship[]> {
-    try {
-      const res = await fetch(`${API_BASE}/campus/relationships`, {
-        headers: DEFAULT_HEADERS,
-        cache: "no-store",
-      });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
-      return await res.json();
-    } catch (err) {
-      console.warn("Using fallback relationships:", err);
-      return [];
-    }
+    const res = await fetch(`${API_BASE}/campus/relationships`, {
+      headers: DEFAULT_HEADERS,
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(await errDetail(res));
+    return await res.json();
   }
 
   /**
    * Fetch whole campus computational graph representation
    */
   static async getGraph(): Promise<{ nodes: any[]; edges: any[] }> {
-    try {
-      const res = await fetch(`${API_BASE}/campus/graph`, {
-        headers: DEFAULT_HEADERS,
-        cache: "no-store",
-      });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
-      return await res.json();
-    } catch (err) {
-      console.warn("Error fetching campus graph:", err);
-      return { nodes: [], edges: [] };
-    }
+    const res = await fetch(`${API_BASE}/campus/graph`, {
+      headers: DEFAULT_HEADERS,
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(await errDetail(res));
+    return await res.json();
   }
 
   /**
@@ -174,11 +162,8 @@ export class DigitalTwinApi {
    */
   static async getDemoStatus(): Promise<any> {
     try {
-      const res = await fetch(`${API_BASE}/demo/status`, { cache: "no-store" });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+      const res = await fetch(`${API_BASE}/demo/status`, { headers: DEFAULT_HEADERS, cache: "no-store" });
+      if (!res.ok) throw new Error(await errDetail(res));
       return await res.json();
     } catch (err) {
       return null;
@@ -187,11 +172,8 @@ export class DigitalTwinApi {
 
   static async getDemoState(): Promise<any> {
     try {
-      const res = await fetch(`${API_BASE}/demo/state`, { cache: "no-store" });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+      const res = await fetch(`${API_BASE}/demo/state`, { headers: DEFAULT_HEADERS, cache: "no-store" });
+      if (!res.ok) throw new Error(await errDetail(res));
       return await res.json();
     } catch (err) {
       return null;
@@ -200,28 +182,19 @@ export class DigitalTwinApi {
 
   static async triggerDemoInterrupt(): Promise<any> {
     const res = await fetch(`${API_BASE}/demo/interrupt`, { method: "POST", headers: DEFAULT_HEADERS });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
   static async triggerDemoRecovery(): Promise<any> {
     const res = await fetch(`${API_BASE}/demo/recovery`, { method: "POST", headers: DEFAULT_HEADERS });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
   static async triggerDemoRestore(): Promise<any> {
     const res = await fetch(`${API_BASE}/demo/restore`, { method: "POST", headers: DEFAULT_HEADERS });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
@@ -231,10 +204,7 @@ export class DigitalTwinApi {
       headers: DEFAULT_HEADERS,
       body: JSON.stringify({ scenario, entity_id: entityId }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
@@ -243,10 +213,7 @@ export class DigitalTwinApi {
       method: "POST",
       headers: DEFAULT_HEADERS,
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
@@ -255,10 +222,7 @@ export class DigitalTwinApi {
       method: "POST",
       headers: DEFAULT_HEADERS,
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
@@ -266,17 +230,9 @@ export class DigitalTwinApi {
    * Five Controlled Incident Scenarios API
    */
   static async getScenarios(): Promise<any> {
-    try {
-      const res = await fetch(`${API_BASE}/demo/scenarios`, { cache: "no-store" });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
-      return await res.json();
-    } catch (err) {
-      console.warn("Error fetching scenarios:", err);
-      return { active_scenario: "NORMAL", scenario_phase: "IDLE", scenarios: [] };
-    }
+    const res = await fetch(`${API_BASE}/demo/scenarios`, { headers: DEFAULT_HEADERS, cache: "no-store" });
+    if (!res.ok) throw new Error(await errDetail(res));
+    return await res.json();
   }
 
   static async selectScenario(scenario: string, action: string = "start"): Promise<any> {
@@ -285,10 +241,7 @@ export class DigitalTwinApi {
       headers: DEFAULT_HEADERS,
       body: JSON.stringify({ scenario, action }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
@@ -297,11 +250,8 @@ export class DigitalTwinApi {
    */
   static async getReplays(): Promise<any> {
     try {
-      const res = await fetch(`${API_BASE}/demo/replays`, { cache: "no-store" });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+      const res = await fetch(`${API_BASE}/demo/replays`, { headers: DEFAULT_HEADERS, cache: "no-store" });
+      if (!res.ok) throw new Error(await errDetail(res));
       return await res.json();
     } catch (err) {
       return { replays: [] };
@@ -310,11 +260,8 @@ export class DigitalTwinApi {
 
   static async getReplayTimeline(incidentId: string): Promise<any> {
     try {
-      const res = await fetch(`${API_BASE}/demo/replay/${incidentId}`, { cache: "no-store" });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+      const res = await fetch(`${API_BASE}/demo/replay/${incidentId}`, { headers: DEFAULT_HEADERS, cache: "no-store" });
+      if (!res.ok) throw new Error(await errDetail(res));
       return await res.json();
     } catch (err) {
       return null;
@@ -328,32 +275,24 @@ export class DigitalTwinApi {
     upstream: any[];
     downstream: any[];
   }> {
-    try {
-      const res = await fetch(`${API_BASE}/campus/entities/${entityId}/dependencies`, {
-        headers: DEFAULT_HEADERS,
-        cache: "no-store",
-      });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
-      const data = await res.json();
-      return {
-        upstream: Array.isArray(data.upstream_dependencies)
-          ? data.upstream_dependencies
-          : Array.isArray(data.upstream)
-          ? data.upstream
-          : [],
-        downstream: Array.isArray(data.downstream_dependencies)
-          ? data.downstream_dependencies
-          : Array.isArray(data.downstream)
-          ? data.downstream
-          : [],
-      };
-    } catch (err) {
-      console.warn(`Error fetching dependencies for ${entityId}:`, err);
-      return { upstream: [], downstream: [] };
-    }
+    const res = await fetch(`${API_BASE}/campus/entities/${entityId}/dependencies`, {
+      headers: DEFAULT_HEADERS,
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(await errDetail(res));
+    const data = await res.json();
+    return {
+      upstream: Array.isArray(data.upstream_dependencies)
+        ? data.upstream_dependencies
+        : Array.isArray(data.upstream)
+        ? data.upstream
+        : [],
+      downstream: Array.isArray(data.downstream_dependencies)
+        ? data.downstream_dependencies
+        : Array.isArray(data.downstream)
+        ? data.downstream
+        : [],
+    };
   }
 
   /**
@@ -364,25 +303,17 @@ export class DigitalTwinApi {
     metricName?: string,
     limit: number = 60
   ): Promise<TelemetryEvent[]> {
-    try {
-      const params = new URLSearchParams();
-      if (entityId) params.append("entity_id", entityId);
-      if (metricName) params.append("metric_name", metricName);
-      params.append("limit", limit.toString());
+    const params = new URLSearchParams();
+    if (entityId) params.append("entity_id", entityId);
+    if (metricName) params.append("metric_name", metricName);
+    params.append("limit", limit.toString());
 
-      const res = await fetch(`${API_BASE}/events?${params.toString()}`, {
-        headers: DEFAULT_HEADERS,
-        cache: "no-store",
-      });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
-      return await res.json();
-    } catch (err) {
-      console.warn("Error fetching telemetry events:", err);
-      return [];
-    }
+    const res = await fetch(`${API_BASE}/events?${params.toString()}`, {
+      headers: DEFAULT_HEADERS,
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(await errDetail(res));
+    return await res.json();
   }
 
   /**
@@ -394,10 +325,7 @@ export class DigitalTwinApi {
       headers: DEFAULT_HEADERS,
       body: JSON.stringify(eventData),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
@@ -410,10 +338,7 @@ export class DigitalTwinApi {
         headers: DEFAULT_HEADERS,
         cache: "no-store",
       });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+      if (!res.ok) throw new Error(await errDetail(res));
       const data = await res.json();
       const list = Array.isArray(data) ? data : data.incidents || [];
       // The API sends `priority`; the UI reads `severity`. Keep both names.
@@ -432,10 +357,7 @@ export class DigitalTwinApi {
       method: "POST",
       headers: DEFAULT_HEADERS,
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
@@ -460,10 +382,7 @@ export class DigitalTwinApi {
         parameters: simData.parameters || {},
       }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
@@ -475,10 +394,7 @@ export class DigitalTwinApi {
       method: "POST",
       headers: DEFAULT_HEADERS,
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
@@ -486,114 +402,48 @@ export class DigitalTwinApi {
    * Fetch campus health and resilience overview
    */
   static async getCampusOverview(): Promise<CampusOverview> {
-    try {
-      const res = await fetch(`${API_BASE}/analytics/overview`, {
-        headers: DEFAULT_HEADERS,
-        cache: "no-store",
-      });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
-      return await res.json();
-    } catch (err) {
-      console.warn("Using default campus overview:", err);
-      return {
-        total_entities: 31,
-        operational_count: 31,
-        degraded_count: 0,
-        failed_count: 0,
-        campus_resilience_index: 98.4,
-        active_incident_count: 0,
-        system_state: "NOMINAL",
-      };
-    }
+    const res = await fetch(`${API_BASE}/analytics/overview`, {
+      headers: DEFAULT_HEADERS,
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(await errDetail(res));
+    return await res.json();
   }
 
   /**
    * Fetch 0-100 Multi-Criteria Institutional Resilience Index
    */
   static async getResilienceIndex(): Promise<any> {
-    try {
-      const res = await fetch(`${API_BASE}/analytics/resilience-index`, {
-        headers: DEFAULT_HEADERS,
-        cache: "no-store",
-      });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
-      return await res.json();
-    } catch (err) {
-      console.warn("Error fetching resilience index:", err);
-      return {
-        overall_resilience_score: 94.5,
-        rating: "EXCELLENT",
-        domains: {
-          infrastructure_health: { score: 96.0, weight: 0.2 },
-          it_availability: { score: 95.0, weight: 0.15 },
-          academic_continuity: { score: 98.0, weight: 0.2 },
-          critical_asset_availability: { score: 94.0, weight: 0.15 },
-          dependency_redundancy: { score: 88.0, weight: 0.15 },
-          recovery_readiness: { score: 92.0, weight: 0.15 },
-        },
-        negative_contributors: [
-          { dimension: "None", impact: 0, reason: "Nominal operational status across all sectors" },
-        ],
-        trend_24h: [
-          { timestamp: "06:00", score: 97.5 },
-          { timestamp: "12:00", score: 95.8 },
-          { timestamp: "18:00", score: 94.2 },
-          { timestamp: "21:00", score: 94.5 },
-        ],
-      };
-    }
+    const res = await fetch(`${API_BASE}/analytics/resilience-index`, {
+      headers: DEFAULT_HEADERS,
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(await errDetail(res));
+    return await res.json();
   }
 
   /**
    * Fetch Single Points of Failure (SPOF) graph discovery
    */
   static async getSPOF(): Promise<any> {
-    try {
-      const res = await fetch(`${API_BASE}/analytics/spof`, {
-        headers: DEFAULT_HEADERS,
-        cache: "no-store",
-      });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
-      return await res.json();
-    } catch (err) {
-      console.warn("Error fetching SPOF:", err);
-      return {
-        total_graph_nodes: 31,
-        total_graph_edges: 26,
-        total_spofs_detected: 4,
-        high_risk_spofs: [],
-        all_candidates: [],
-      };
-    }
+    const res = await fetch(`${API_BASE}/analytics/spof`, {
+      headers: DEFAULT_HEADERS,
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(await errDetail(res));
+    return await res.json();
   }
 
   /**
    * Fetch ML model catalog
    */
   static async getMLModels(): Promise<any> {
-    try {
-      const res = await fetch(`${API_BASE}/ml/models`, {
-        headers: DEFAULT_HEADERS,
-        cache: "no-store",
-      });
-      if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
-      return await res.json();
-    } catch (err) {
-      console.warn("Error fetching ML models:", err);
-      return { status: "READY", total_models: 0, models: [] };
-    }
+    const res = await fetch(`${API_BASE}/ml/models`, {
+      headers: DEFAULT_HEADERS,
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(await errDetail(res));
+    return await res.json();
   }
 
   /**
@@ -609,10 +459,7 @@ export class DigitalTwinApi {
       headers: DEFAULT_HEADERS,
       body: JSON.stringify(payload),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
@@ -636,10 +483,7 @@ export class DigitalTwinApi {
         priority: data.severity || "MEDIUM",
       }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
@@ -656,15 +500,13 @@ export class DigitalTwinApi {
     const res = await fetch(`${API_BASE}/incidents/${incidentId}/${endpoint}`, {
       method: "POST",
       headers: DEFAULT_HEADERS,
+      // ApprovalRequest: plan_id (optional), decision, comments. alternativeId is not part of the backend contract.
       body: JSON.stringify({
-        selected_alternative_id: alternativeId,
-        notes: notes,
+        decision: action === "APPROVE" ? "APPROVED" : "REJECTED",
+        comments: notes || (action === "APPROVE" ? "Approved by Admin" : "Rejected by Admin"),
       }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
@@ -677,10 +519,7 @@ export class DigitalTwinApi {
       headers: DEFAULT_HEADERS,
       body: JSON.stringify(woData),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 
@@ -692,10 +531,7 @@ export class DigitalTwinApi {
       method: "POST",
       headers: DEFAULT_HEADERS,
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(await errDetail(res));
     return await res.json();
   }
 }

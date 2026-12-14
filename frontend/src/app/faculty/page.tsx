@@ -11,15 +11,18 @@ import { ToastMessage } from "@/components/ui/Toast";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/StateViews";
 import { TwinReportSection } from "@/components/twin3d/TwinReportSection";
 import { DigitalTwinApi } from "@/services/api";
+import { AuthService } from "@/services/auth";
+import { useRoleGuard } from "@/lib/roleGuard";
 import { CampusEntity, Incident } from "@/types/digital-twin";
 
 const HOTBAR_ITEMS: HotbarItem[] = [
   { id: "affected", label: "My classes affected", icon: "book" },
   { id: "report", label: "Report", icon: "phone" },
-  { id: "alerts", label: "Alerts", icon: "bell" },
+  { id: "mine", label: "My reports", icon: "bell" },
 ];
 
 export default function FacultyDashboardPage() {
+  const allowed = useRoleGuard("HOD_ACADEMIC");
   const [activeTab, setActiveTab] = useState("affected");
   const [entities, setEntities] = useState<CampusEntity[]>([]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -45,19 +48,17 @@ export default function FacultyDashboardPage() {
       const open = incs.filter((i) => !["RESOLVED", "CLOSED", "VERIFIED", "REJECTED", "DUPLICATE"].includes(i.status));
       const analyses = await Promise.all(open.map((i) => DigitalTwinApi.getIncidentAnalysis(i.incident_id)));
       setImpact(Object.fromEntries(open.map((i, k) => [i.incident_id, analyses[k]?.impact_analysis?.affected_entities ?? []])));
-      if (ents.length > 0 && !selectedEntityId) {
-        setSelectedEntityId(ents[0].entity_id);
-      }
+      if (ents.length > 0) setSelectedEntityId((cur) => cur || ents[0].entity_id);
     } catch (err: any) {
       setError(err?.message || "Failed to load faculty data");
     } finally {
       setLoading(false);
     }
-  }, [selectedEntityId]);
+  }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (allowed) loadData();
+  }, [allowed, loadData]);
 
   const handleReport = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,7 +78,7 @@ export default function FacultyDashboardPage() {
         { id: String(Date.now()), title: "Achievement unlocked!", message: "Faculty report logged." },
       ]);
       await loadData();
-      setActiveTab("affected");
+      setActiveTab("mine");
     } catch (err: any) {
       setToasts((p) => [
         ...p,
@@ -88,9 +89,13 @@ export default function FacultyDashboardPage() {
     }
   };
 
+  const me = AuthService.getSession()?.user.user_id;
+  const mine = incidents.filter((i) => i.reported_by_user_id === me);
   const openIncidents = incidents.filter(
     (i) => !["RESOLVED", "CLOSED", "VERIFIED", "REJECTED", "DUPLICATE"].includes(i.status)
   );
+
+  if (!allowed) return null;
 
   return (
     <AppShell
@@ -184,11 +189,27 @@ export default function FacultyDashboardPage() {
           </BlockPanel>
         )}
 
-        {activeTab === "alerts" && (
-          <EmptyState
-            message="No unread faculty alerts"
-            hint="Check the bell icon in the top bar for live updates."
-          />
+        {activeTab === "mine" && (
+          <div className="space-y-3">
+            {loading ? (
+              <LoadingState />
+            ) : mine.length === 0 ? (
+              <EmptyState message="No reports yet" hint="Submit one from the Report tab." />
+            ) : (
+              mine.map((inc) => (
+                <BlockPanel key={inc.incident_id} animate className="space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-pixel text-[21px]">{inc.title}</div>
+                    <StatusBadge status={inc.status} />
+                  </div>
+                  <div className="text-xs text-[var(--mute)]">
+                    {inc.incident_id} • {inc.root_entity_id} • Priority: {inc.priority}
+                  </div>
+                  <p className="text-sm">{inc.description}</p>
+                </BlockPanel>
+              ))
+            )}
+          </div>
         )}
       </div>
     </AppShell>

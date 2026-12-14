@@ -12,19 +12,17 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/StateViews
 import { TwinReportSection } from "@/components/twin3d/TwinReportSection";
 import { DigitalTwinApi } from "@/services/api";
 import { AuthService } from "@/services/auth";
+import { useRoleGuard } from "@/lib/roleGuard";
 import { WorkOrder } from "@/types/digital-twin";
 
-// Next steps a technician may take (backend enum WorkOrderStatus; it rejects nothing itself, so the UI enforces order).
+// Legal next steps: ASSIGNED -> IN_PROGRESS -> COMPLETED. Backend does not enforce order, so the UI does.
 const NEXT: Record<string, { to: string; label: string }[]> = {
-  CREATED: [{ to: "IN_PROGRESS", label: "Start" }],
   ASSIGNED: [{ to: "IN_PROGRESS", label: "Start" }],
-  IN_PROGRESS: [{ to: "PENDING_PARTS", label: "Waiting for parts" }, { to: "COMPLETED", label: "Complete" }],
-  PENDING_PARTS: [{ to: "IN_PROGRESS", label: "Resume" }],
-}
+  IN_PROGRESS: [{ to: "COMPLETED", label: "Complete" }],
+};
 
 const HOTBAR_ITEMS: HotbarItem[] = [
   { id: "tasks", label: "My tasks", icon: "pickaxe" },
-  { id: "alerts", label: "Alerts", icon: "bell" },
 ];
 
 function getTaskProgress(status: string): number {
@@ -44,6 +42,7 @@ function getTaskProgress(status: string): number {
 }
 
 export default function WorkerDashboardPage() {
+  const allowed = useRoleGuard("TECHNICIAN");
   const [activeTab, setActiveTab] = useState("tasks");
   const [tasks, setTasks] = useState<WorkOrder[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -57,8 +56,7 @@ export default function WorkerDashboardPage() {
     try {
       const data = await DigitalTwinApi.getWorkOrders();
       const me = AuthService.getSession()?.user;
-      // Technicians only see their own; other roles opening this page see all.
-      setTasks(me?.role === "TECHNICIAN" ? data.filter((w) => w.assigned_to_user_id === me.user_id) : data);
+      setTasks(data.filter((w) => w.assigned_to_user_id === me?.user_id));
     } catch (err: any) {
       setError(err?.message || "Failed to load work orders");
     } finally {
@@ -67,8 +65,8 @@ export default function WorkerDashboardPage() {
   }, []);
 
   useEffect(() => {
-    loadTasks();
-  }, [loadTasks]);
+    if (allowed) loadTasks();
+  }, [allowed, loadTasks]);
 
   const handleStatusChange = async (id: string, nextStatus: string) => {
     try {
@@ -89,6 +87,8 @@ export default function WorkerDashboardPage() {
       ]);
     }
   };
+
+  if (!allowed) return null;
 
   return (
     <AppShell
@@ -170,12 +170,6 @@ export default function WorkerDashboardPage() {
           </div>
         )}
 
-        {activeTab === "alerts" && (
-          <EmptyState
-            message="No unread worker alerts"
-            hint="Use the bell icon in the top bar for dispatch notifications."
-          />
-        )}
       </div>
     </AppShell>
   );

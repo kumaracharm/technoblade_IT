@@ -13,6 +13,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/StateViews
 import { TwinReportSection } from "@/components/twin3d/TwinReportSection";
 import { DigitalTwinApi } from "@/services/api";
 import { AuthService } from "@/services/auth";
+import { useRoleGuard } from "@/lib/roleGuard";
 import { CampusEntity, Incident } from "@/types/digital-twin";
 
 const CATEGORIES = [
@@ -28,11 +29,11 @@ const CATEGORIES = [
 const HOTBAR_ITEMS: HotbarItem[] = [
   { id: "report", label: "Report", icon: "phone" },
   { id: "my-reports", label: "My reports", icon: "book" },
-  { id: "alerts", label: "Alerts", icon: "bell" },
   { id: "profile", label: "Profile", icon: "user" },
 ];
 
 export default function StudentDashboardPage() {
+  const allowed = useRoleGuard("STUDENT");
   const [activeTab, setActiveTab] = useState("report");
   const [entities, setEntities] = useState<CampusEntity[]>([]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -62,19 +63,17 @@ export default function StudentDashboardPage() {
       setEntities(ents);
       const me = AuthService.getSession()?.user.user_id;
       setIncidents(incs.filter((i) => i.reported_by_user_id === me)); // own reports only
-      if (ents.length > 0 && !selectedEntityId) {
-        setSelectedEntityId(ents[0].entity_id);
-      }
+      if (ents.length > 0) setSelectedEntityId((cur) => cur || ents[0].entity_id);
     } catch (err: any) {
       setError(err?.message || "Failed to load campus data");
     } finally {
       setLoading(false);
     }
-  }, [selectedEntityId]);
+  }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (allowed) loadData();
+  }, [allowed, loadData]);
 
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,6 +99,7 @@ export default function StudentDashboardPage() {
     }
   };
 
+  if (!allowed) return null;
   const session = AuthService.getSession();
   const openCritical = incidents.filter(
     (i) => i.severity === "CRITICAL" && !["RESOLVED", "CLOSED", "VERIFIED", "REJECTED"].includes(String(i.status))
@@ -243,12 +243,6 @@ export default function StudentDashboardPage() {
           </div>
         )}
 
-        {activeTab === "alerts" && (
-          <EmptyState
-            message="All caught up!"
-            hint="Use the bell icon in the top bar for live campus alerts."
-          />
-        )}
 
         {activeTab === "profile" && session && (
           <BlockPanel animate className="flex items-center gap-4">
