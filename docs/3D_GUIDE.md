@@ -60,7 +60,7 @@ Rules:
 
 - **ID = `<backend room id>-<KIND>[-NN]`**, e.g. `CR-201-PROJECTOR`. Add a `backendEntityId` to each room in `campusData.ts` (the dashboard's old canvas already has the mapping in `frontend/src/data/campus3dData.ts`: CR-101→CR-201, ROB-202→LAB-02-ROBOTICS, … copy it). Rooms with no backend twin yet (AIML-205, ADM-301, CTR-302, RF-303): pick an ID and tell Sandesh to seed it.
 - `parent` must be a backend room ID (see `backend/seeds/seed_data.py`). If you need a new room, such as an office, add it to the list with `"parent": "FLOOR-2"` and tell Sandesh.
-- `kind` comes from this list: `COMPUTER, PROJECTOR, SMARTBOARD, PRINTER, AC, FAN, LIGHT, SOCKET, DOOR, ACCESS_POINT, SERVER_RACK, UPS, LAB_EQUIPMENT, OTHER`.
+- `kind` comes from this list: `COMPUTER, PROJECTOR, SMARTBOARD, PRINTER, AC, FAN, LIGHT, SOCKET, DOOR, ACCESS_POINT, SERVER_RACK, UPS, LAB_EQUIPMENT, OTHER`, or for a new room `OFFICE, CLASSROOM, LABORATORY, ROOM`. Rows with an unknown kind or parent are skipped (check the backend log).
 - In `RoomFurniture.tsx`, give each clickable mesh its ID from this list and an `onClick` (R3F: `onClick={(e) => { e.stopPropagation(); select(id) }}`), plus `onPointerOver`/`onPointerOut` for hover.
 
 **Sandesh does (backend):** the seed script reads this same JSON, so every item becomes a real entity with a parent room and a node in the dependency graph. You add an item, re-seed, and it can be reported. Nobody types IDs twice.
@@ -203,7 +203,7 @@ Don't build these: first-person walking, physics or a full GIS map. They're too 
 |---|---|
 | `POST /incidents` validates the entity ID (404 if unknown) | exists |
 | `GET /campus/entities?parent_entity_id=LAB-03-COMP` (items in a room) | exists |
-| Seed reads `campus3dAssets.json`; items become graph nodes | to build |
-| Office rooms (`OFF-xxx`) in the seed | to build |
-| `GET /incidents?root_entity_id=…` (so the popup can show "already reported, +1?") | to build |
+| Seed reads `twin3d/src/data/campus3dAssets.json`; items become entities + graph nodes (room `CONTAINS` item). Re-seed: restart the backend | **done** |
+| Rooms (offices etc.) can be added in the same list with kind `OFFICE`/`CLASSROOM`/`LABORATORY` and a `FLOOR-x` parent | **done** |
+| `GET /incidents?root_entity_id=…` (so the popup can show "already reported, +1?") | **done** |
 | `UNKNOWN` status when a sensor stops reporting | to build (sensor failure work) |

@@ -40,6 +40,15 @@ class EntityType(str, Enum):
     HVAC_UNIT = "HVAC_UNIT"
     IOT_SENSOR = "IOT_SENSOR"
     POWER_METER = "POWER_METER"
+    # Clickable room items from the 3D twin
+    SMARTBOARD = "SMARTBOARD"
+    PRINTER = "PRINTER"
+    FAN = "FAN"
+    LIGHT = "LIGHT"
+    SOCKET = "SOCKET"
+    DOOR = "DOOR"
+    LAB_EQUIPMENT = "LAB_EQUIPMENT"
+    OTHER_DEVICE = "OTHER_DEVICE"
     
     # Academic & Organizational
     DEPARTMENT = "DEPARTMENT"
