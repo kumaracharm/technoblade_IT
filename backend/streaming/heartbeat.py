@@ -41,7 +41,9 @@ class SensorHeartbeat:
         if event.source_type in HUMAN_SOURCES:
             return
         from backend.models.entity import EntityModel
+        from backend.streaming import live
         now = now or datetime.utcnow()
+        live.record(event, now)
         with self._lock:
             first = event.entity_id not in self._seen
             st = self._seen.setdefault(event.entity_id, {"prev_status": None})

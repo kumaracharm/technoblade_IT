@@ -27,6 +27,7 @@ export function LiveTelemetryPill({
     temperature_c: 23.4,
     frequency_hz: 50.02,
     sequence: 1042,
+    source: "SYNTHETIC LIVE DATA",
     status: "OPERATIONAL",
     scenario: "NORMAL",
   });
@@ -102,6 +103,7 @@ export function LiveTelemetryPill({
               temperature_c: temp,
               frequency_hz: freq,
               sequence: seq,
+              source: typeof data.source === "string" ? data.source : "SYNTHETIC LIVE DATA",
               status: data.status || "OPERATIONAL",
               scenario: data.scenario || "NORMAL",
             }));
@@ -268,7 +270,7 @@ export function LiveTelemetryPill({
         <span className={`font-bold truncate ${isTripped ? "text-red-400" : isSag ? "text-amber-400" : "text-emerald-400"}`}>
           {sagaEngineStatus}
         </span>
-        <span className="text-[#64748B] shrink-0 ml-1">SEQ #{telemetry.sequence}</span>
+        <span className={`shrink-0 ml-1 font-bold ${telemetry.source === "LIVE SENSORS" ? "text-emerald-400" : telemetry.source === "SENSOR OFFLINE" ? "text-slate-400" : "text-[#64748B]"}`}>{telemetry.source} · #{telemetry.sequence}</span>
       </div>
 
       {/* 5. MANUAL VOLTAGE FLUCTUATION CONTROLLER (EXPANDABLE SLIDER & PRESETS) */}

@@ -58,6 +58,7 @@ export function CommandWorkspace({
 
   // Five-Minute Emergency Demonstration & Continuous Telemetry State
   const [demoState, setDemoState] = useState<string>("NORMAL");
+  const [feedSource, setFeedSource] = useState<string>("SYNTHETIC LIVE DATA");
   const [demoTelemetry, setDemoTelemetry] = useState<any>({
     voltage_v: 415.0,
     active_power_kw: 142.5,
@@ -162,6 +163,7 @@ export function CommandWorkspace({
             const data = JSON.parse(event.data);
             setIsSseLive(true);
             if (data.telemetry) setDemoTelemetry(data.telemetry);
+            if (typeof data.source === "string") setFeedSource(data.source);
             if (data.demo_state) setDemoState(data.demo_state);
             if (data.scenario) setDemoState(data.scenario);
             if (data.sequence) setDemoSequence(data.sequence);
@@ -466,6 +468,8 @@ export function CommandWorkspace({
               </span>
             </div>
             <div className="flex items-center space-x-2 text-[10px] text-[#8E8B99]">
+              <span className={`font-bold ${feedSource === "LIVE SENSORS" ? "text-emerald-400" : feedSource === "SENSOR OFFLINE" ? "text-slate-400" : ""}`}>{feedSource}</span>
+              <span>•</span>
               <span>SEQ #{demoSequence}</span>
               <span>•</span>
               <span className="text-emerald-400 font-bold">{demoTimestamp || liveClock}</span>
@@ -724,6 +728,8 @@ export function CommandWorkspace({
               </span>
             </div>
             <div className="flex items-center space-x-2 text-[10px] text-[#8E8B99]">
+              <span className={`font-bold ${feedSource === "LIVE SENSORS" ? "text-emerald-400" : feedSource === "SENSOR OFFLINE" ? "text-slate-400" : ""}`}>{feedSource}</span>
+              <span>•</span>
               <span>SEQ #{demoSequence}</span>
               <span>•</span>
               <span className="text-emerald-400 font-bold">{demoTimestamp || liveClock}</span>

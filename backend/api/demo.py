@@ -15,6 +15,7 @@ Includes Historical Incident Event Replay Engine (Innovation).
 import asyncio
 import json
 import math
+from backend.streaming import live
 import random
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Set, Optional
@@ -733,6 +734,8 @@ class GlobalTelemetryBroadcaster:
             try:
                 await asyncio.sleep(1.0)
                 event = self._generate_tick_event()
+                if self.active_scenario in ("NORMAL", "RESTORED"):  # scripted scenarios stay as scripted
+                    event = live.overlay(event)
                 self.latest_event = event
 
                 dead_queues = []

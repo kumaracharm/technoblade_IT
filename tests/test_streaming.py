@@ -67,3 +67,18 @@ def test_unknown_left_from_before_restart_recovers_on_data(db_session):
     _ingest(db_session, eid)  # heartbeat has no memory of it (fresh process)
     db_session.refresh(ent)
     assert ent.operational_status == OperationalStatus.OPERATIONAL.value
+
+
+def test_dashboard_feed_shows_real_values_and_offline_label():
+    from backend.streaming import live
+    live.reset()
+    tick = {"voltage_v": 415.0, "telemetry": {"voltage_v": 415.0}, "status": "OPERATIONAL", "sequence": 1}
+    assert live.overlay(dict(tick)) == tick  # no real data yet: synthetic stays (labelled upstream)
+    t0 = datetime.utcnow()
+    live.record(TelemetryEventCreate(entity_id="METER-FEEDER-F1", metric_name="voltage_v", value=401.5), t0)
+    out = live.overlay({**tick, "telemetry": {"voltage_v": 415.0}}, now=t0)
+    assert out["voltage_v"] == out["telemetry"]["voltage_v"] == 401.5 and out["source"] == "LIVE SENSORS"
+    late = t0 + timedelta(seconds=settings.SENSOR_STALE_SECONDS + 1)
+    out = live.overlay({**tick, "telemetry": {"voltage_v": 415.0}}, now=late)
+    assert out["voltage_v"] == 401.5 and out["source"] == "SENSOR OFFLINE" and out["status"] == "SENSOR_OFFLINE"
+    live.reset()
