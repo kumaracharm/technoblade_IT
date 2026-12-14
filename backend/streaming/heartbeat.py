@@ -43,15 +43,19 @@ class SensorHeartbeat:
         from backend.models.entity import EntityModel
         now = now or datetime.utcnow()
         with self._lock:
+            first = event.entity_id not in self._seen
             st = self._seen.setdefault(event.entity_id, {"prev_status": None})
             st["last_seen"], st["source_type"] = now, event.source_type
             prev, st["prev_status"] = st["prev_status"], None
+        # first event since a restart: an UNKNOWN left in the DB from before has no saved status
+        if first and not prev:
+            prev = OperationalStatus.OPERATIONAL.value
         if prev:
             ent = db.query(EntityModel).filter_by(entity_id=event.entity_id).first()
             # only restore if nothing else (e.g. an incident) changed it meanwhile
             if ent and ent.operational_status == OperationalStatus.UNKNOWN.value:
                 self._set_status(db, ent, prev)
-            logger.info("Sensor %s back online, status restored to %s", event.entity_id, prev)
+                logger.info("Sensor %s back online, status restored to %s", event.entity_id, prev)
 
     def check(self, db, now: Optional[datetime] = None) -> list:
         """Marks stale sensors UNKNOWN + one incident each. Returns newly-offline ids."""

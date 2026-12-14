@@ -57,3 +57,13 @@ def test_e2_does_not_cascade_from_unknown(db_session):
                 if propagation_engine.analyze_impact("T", n).total_affected > 0)
     graph_repository.graph.nodes[root]["operational_status"] = "UNKNOWN"
     assert propagation_engine.analyze_impact("T", root).total_affected == 0
+
+
+def test_unknown_left_from_before_restart_recovers_on_data(db_session):
+    eid = _eid(db_session)
+    ent = db_session.query(EntityModel).filter_by(entity_id=eid).one()
+    ent.operational_status = OperationalStatus.UNKNOWN.value  # stuck from a previous run
+    db_session.commit()
+    _ingest(db_session, eid)  # heartbeat has no memory of it (fresh process)
+    db_session.refresh(ent)
+    assert ent.operational_status == OperationalStatus.OPERATIONAL.value
