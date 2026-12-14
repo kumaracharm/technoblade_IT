@@ -7,7 +7,7 @@
 
 ## Team and repo
 - Repo: `https://github.com/kumaracharm/technoblade_IT` (owner kumaracharm). The user is **Sandesh** (GitHub `SandeshSatishhNaik`), with push access only, no admin. Enabling GitHub Pages needs kumaracharm.
-- Ownership: **Sandesh** owns the backend, engines, API, integration and docs. **Frontend teammate** owns `frontend/` dashboards and theme (guide: `docs/FRONTEND_GUIDE.md`). **3D teammate** owns `frontend/src/components/twin3d/` (3D + wire view). 3D work lives on branch **`3d-map`** (guide: `docs/3D_GUIDE.md`); merge to main by PR.
+- Ownership: **Sandesh** owns the backend, engines, API, integration and docs. **Frontend teammate** owns `frontend/` dashboards and theme (guide: `docs/FRONTEND_GUIDE.md`). **3D teammate (Suhas)** owns `twin3d/`, a separate Vite + R3F app embedded in the dashboard via iframe + postMessage. 3D work lives on branch **`3d-map`** (his old `3d-campus-map` was imported into `twin3d/` there with history; guide: `docs/3D_GUIDE.md`); merge to main by PR.
 - Commits so far show the author "dev" (git identity not set). The user **declined** rewriting history / force-pushing. Ask before any force-push or other risky git operation.
 
 ## Local layout (Windows, D:\UBDT)
@@ -38,7 +38,7 @@ Rules: no fake data in the demo path; label anything simulated; never present pl
 - `JWT_SECRET_KEY` has an insecure default in `backend/config.py`.
 
 ## Next work (requested by the user; do these)
-1. **Click-to-report in 3D:** every component (e.g., each computer in a lab) is its own entity with a stable ID (child of its room) in the DB and graph. Clicking it in 3D opens a report pre-filled with that entity → `POST /incidents` with `root_entity_id`. Needs: seed equipment entities + relationships, an entity-children endpoint if missing, and an agreed `onSelect` / report hook with the 3D teammate (`<CampusTwin mode selectedId statusById onSelect />`, see guide §7).
+1. **Click-to-report in 3D:** every component (e.g., each computer in a lab) is its own entity with a stable ID (child of its room) in the DB and graph. Clicking it in 3D opens a report pre-filled with that entity → `POST /incidents` with `root_entity_id`. Needs: seed equipment entities + relationships, an entity-children endpoint if missing, seed reads `twin3d/src/data/campus3dAssets.json` (3D_GUIDE §3, §9), `GET /incidents?root_entity_id=`, office rooms.
 2. **Kafka sensor streaming:** a sensor simulator with **truly random** failures and unavailability (no fixed script) → Kafka topic (e.g., `campus.telemetry`) → backend consumer → E1 Detect → incidents → twin. Keep a broker-free fallback (in-process queue behind the same interface) because running a Kafka broker on a hackathon laptop is a demo risk. Tell the user the tradeoff.
 3. **Installable mobile web app:** a PWA (manifest + service worker, mobile layout). Build on `pwa_grevince` or make the Next.js frontend installable. Decide and tell the user.
 4. **Sensor connection failure handling** (asked by the judges): per-sensor heartbeat; mark `STALE` / `UNKNOWN` after a timeout, never treating missing data as 0; grey/hatched on the twin; raise a "sensor offline" maintenance task; fall back to human reports for that area; reconnect with backoff; buffer/backfill or a dead-letter topic; don't let one dead sensor trigger false cascades in E2.

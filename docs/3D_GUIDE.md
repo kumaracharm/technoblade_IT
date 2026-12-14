@@ -6,44 +6,38 @@ For the 3D teammate. You own the campus model of Technoblade Institution of Tech
 
 ## 1. Your branch
 
-You work on **`3d-map`**. Only 3D work goes there, never frontend screens or dashboard work.
+You work on **`3d-map`**. Your app is already in it: Sandesh imported your `3d-campus-map` branch (Vite + React Three Fiber) into the folder **`twin3d/`**, with your commit history kept. From now on, push to `3d-map`, not `3d-campus-map`. The old branch can be deleted once you've switched over.
+
+Why: `3d-campus-map` had no shared history with `main`, so it could never be merged by PR. `3d-map` starts from `main`, so it can.
 
 ```bash
 git fetch origin
-git switch 3d-map                    # first time: git switch -c 3d-map origin/3d-map
-git pull --rebase origin main        # every morning, so you don't drift from main
-# ...work...
-git add <your files> && git commit -m "3d: clickable PCs in LAB-03"
+git switch -c 3d-map origin/3d-map   # first time only
+cd twin3d && npm install && npm run dev
+git pull --rebase origin main        # every morning
+git add twin3d/ && git commit -m "3d: clickable PCs in AIML lab"
 git push origin 3d-map
 ```
 
-When a piece works, open a PR from `3d-map` into `main` and say what you changed, with a screenshot or GIF. Keep each PR to one feature.
+When a piece works, open a PR from `3d-map` into `main` with a screenshot or GIF. Keep each PR to one feature.
 
-**Files you own** (only touch these):
-
-| Path | What it is |
-|---|---|
-| `frontend/src/components/canvas3d/**` | The current 3D canvas (`CampusCanvas3D.tsx`, 2.2k lines of three.js) |
-| `frontend/src/components/twin3d/**` | New: the `<CampusTwin>` wrapper and the report popup (section 4) |
-| `frontend/src/data/campus3d*.ts` | Room layout and the new asset list (section 3) |
-| `frontend/public/models/**` | Any models or textures you add (each under 300 KB, original art only) |
-
-**Don't touch:** `backend/`, `tests/`, the dashboard panels, `src/services/api.ts`. If you need a change there, ask Sandesh (backend) or the frontend teammate.
-
-If you add an npm package, say so in the PR, because the lockfile changes for everyone.
+**You own `twin3d/**`.** Don't touch `backend/`, `tests/` or `frontend/`. If you need a change there, ask Sandesh (backend) or the frontend teammate.
 
 ---
 
-## 2. What already exists (don't rewrite it)
+## 2. What your app has now, and what's missing
 
-`CampusCanvas3D.tsx` already does most of the hard work:
+Have:
+- Floors, rooms (CR-101 to CR-104, VLSI-201, ROB-202, HV-203, SEM-204, AIML-205, ADM-301, CTR-302, RF-303, SUB-01, UPS-01, SRV-01, BUS-01) and detailed interiors in `RoomFurniture.tsx`.
+- Clicking a room opens `RoomSpecModal`. You also have floor isolation, a realistic mode and conduits.
 
-- Floors, rooms and 33 kinds of selectable items: desks, projectors, smartboards, server racks, UPS, transformers, robot arms, EV chargers and more.
-- A raycaster on click (around line 1440). It reads `userData` on the hit mesh and calls `onSelectEntity(id)`.
-- View presets (iso, top, front), floor isolation, and power and data conduit toggles.
-- Rooms map to backend IDs through `backendEntityId` in `src/data/campus3dData.ts`, for example `ROB-202 → LAB-02-ROBOTICS`.
+Missing (this is the work):
+1. **Furniture isn't clickable.** The PCs, projectors and benches in `RoomFurniture.tsx` have no IDs and no `onClick`.
+2. **No backend IDs.** Your room IDs (`CR-101`) aren't the backend's (`CR-201`, `LAB-03-COMP`, …). `POST /incidents` returns **404 "Root entity does not exist"** for any ID the backend doesn't know.
+3. **No API calls.** The app is fully offline. It needs a tiny API file (section 4.4).
+4. **It's a separate app** (React 18 / R3F 8; the dashboard is Next.js on React 19). We embed it in the dashboard with an `<iframe>` and talk via `postMessage` (section 4.6). No porting needed for the hackathon.
 
-**The one real problem:** items inside rooms use IDs that only the 3D model knows, such as `CR-101-PROJECTOR` or `VLSI-201-BENCH-3`. The backend has never heard of them, and `POST /incidents` returns **404 "Root entity does not exist"** for an unknown ID. So clicking a PC today can't create a real report. Section 3 fixes this.
+There's also an older three.js canvas inside the dashboard (`frontend/src/components/canvas3d/CampusCanvas3D.tsx`). **Yours replaces it.** Don't spend time on that one.
 
 ---
 
@@ -51,7 +45,7 @@ If you add an npm package, say so in the PR, because the lockfile changes for ev
 
 Every clickable object must carry an ID that exists in the backend. We do this with one list that both sides read.
 
-**You create** `frontend/src/data/campus3dAssets.json`:
+**You create** `twin3d/src/data/campus3dAssets.json`:
 
 ```json
 [
@@ -64,10 +58,10 @@ Every clickable object must carry an ID that exists in the backend. We do this w
 
 Rules:
 
-- **ID = `<backend room id>-<KIND>[-NN]`**. Use the room's `backendEntityId`, not the 3D room ID. That means `CR-201-PROJECTOR`, not `CR-101-PROJECTOR`.
+- **ID = `<backend room id>-<KIND>[-NN]`**, e.g. `CR-201-PROJECTOR`. Add a `backendEntityId` to each room in `campusData.ts` (the dashboard's old canvas already has the mapping in `frontend/src/data/campus3dData.ts`: CR-101→CR-201, ROB-202→LAB-02-ROBOTICS, … copy it). Rooms with no backend twin yet (AIML-205, ADM-301, CTR-302, RF-303): pick an ID and tell Sandesh to seed it.
 - `parent` must be a backend room ID (see `backend/seeds/seed_data.py`). If you need a new room, such as an office, add it to the list with `"parent": "FLOOR-2"` and tell Sandesh.
 - `kind` comes from this list: `COMPUTER, PROJECTOR, SMARTBOARD, PRINTER, AC, FAN, LIGHT, SOCKET, DOOR, ACCESS_POINT, SERVER_RACK, UPS, LAB_EQUIPMENT, OTHER`.
-- In the canvas, set `userData.backendEntityId` from this list instead of building the ID from the 3D room ID.
+- In `RoomFurniture.tsx`, give each clickable mesh its ID from this list and an `onClick` (R3F: `onClick={(e) => { e.stopPropagation(); select(id) }}`), plus `onPointerOver`/`onPointerOut` for hover.
 
 **Sandesh does (backend):** the seed script reads this same JSON, so every item becomes a real entity with a parent room and a node in the dependency graph. You add an item, re-seed, and it can be reported. Nobody types IDs twice.
 
@@ -93,9 +87,9 @@ error   → popup shows the error and keeps what they typed. Never fake success.
 
 ### 4.2 The popup ("block sign")
 
-- Anchor it to the object: project the object's world position to the screen every frame, or use `CSS2DRenderer` from `three/examples`. It moves with the camera.
 - On a narrow screen (under 640 px) it becomes a bottom sheet instead, because the mobile web app uses the same component.
-- Use the shared theme components from the frontend guide (`BlockPanel`, `BlockButton`, `StatusBadge`). Don't style it separately.
+- Use drei's `<Html>` anchored at the object: it follows the camera for free.
+- Match the theme tokens in `docs/FRONTEND_GUIDE.md` section 4 (colours, pixel border, fonts) so it looks like part of the dashboard.
 - Esc, a click outside or the X closes it. Focus goes to the first chip, and the form is fully usable by keyboard.
 
 ### 4.3 Problem chips per kind
@@ -114,7 +108,7 @@ error   → popup shows the error and keeps what they typed. Never fake success.
 
 ### 4.4 The call
 
-Use the shared API client, which already adds the login token. Don't use `fetch` with a hardcoded URL.
+Put this in `twin3d/src/api.ts`. The API URL and login token come from the dashboard (section 4.6). For running standalone, use `?api=http://127.0.0.1:8000&token=<jwt>` in the URL (dev only).
 
 ```ts
 POST /api/v1/incidents
@@ -131,11 +125,11 @@ POST /api/v1/incidents
 → 401 not logged in: send them to login
 ```
 
-The field names are `root_entity_id` and `priority`. The old `DigitalTwinApi.reportIncident` in `api.ts` sends `source_entity_id` and `severity`, which the backend rejects. `ReportIncidentModal` then shows a **fake** success. The frontend teammate is fixing that function; use the fixed version and don't copy the old one.
+The field names are `root_entity_id` and `priority`. Don't copy the dashboard's old `reportIncident()`: it sends `source_entity_id`/`severity`, which the backend rejects, and then fakes a success.
 
 ### 4.5 Colours on objects
 
-The dashboard passes `statusById` into `<CampusTwin>`. You only paint:
+The dashboard sends `statusById` (section 4.6). You only paint:
 
 | Status | Look |
 |---|---|
@@ -147,19 +141,19 @@ The dashboard passes `statusById` into `<CampusTwin>`. You only paint:
 | fixed | green fill for 3 s, then normal |
 | UNKNOWN (sensor offline) | grey with a dashed outline. It is **not** red: "no data" isn't "broken" |
 
-### 4.6 The interface (unchanged from the frontend guide, plus one prop)
+### 4.6 Talking to the dashboard (iframe + postMessage)
 
-```tsx
-<CampusTwin
-  mode="3d" | "wire"
-  selectedId={string | null}
-  statusById={Record<string, EntityStatus>}
-  onSelect={(id: string) => void}
-  onReported={(incident) => void}   // new: so the dashboard can refresh its lists
-/>
-```
+The dashboard shows your built app in an `<iframe src="/twin3d/">`. Messages:
 
-Build `CampusTwin` as a thin wrapper around `CampusCanvas3D` plus the popup. Don't rewrite the canvas.
+| Direction | Message | When |
+|---|---|---|
+| dashboard → you | `{ type: "init", apiUrl, token, role }` | once on load |
+| dashboard → you | `{ type: "status", statusById: { [id]: EntityStatus } }` | whenever statuses change |
+| dashboard → you | `{ type: "focus", id }` | user picked something in a list; fly to it |
+| you → dashboard | `{ type: "select", id }` | an object was clicked |
+| you → dashboard | `{ type: "reported", incident }` | a report was sent (dashboard refreshes its lists) |
+
+Check `event.origin` on both sides. Build output goes to `frontend/public/twin3d/` (`vite build --base=/twin3d/ --outDir ../frontend/public/twin3d`).
 
 ---
 
@@ -188,13 +182,13 @@ Don't build these: first-person walking, physics or a full GIS map. They're too 
 
 ## 7. Order of work
 
-1. Pull `3d-map`, run the frontend (`pnpm dev` in `frontend/`) and the backend (`python -m uvicorn backend.main:app --port 8000` from the repo root).
-2. Write `campus3dAssets.json` for 3 rooms first: LAB-03-COMP, CR-201 and one office. Send it to Sandesh, who seeds the backend.
-3. Switch the canvas to read IDs from the list.
+1. Switch to `3d-map`, run your app (`npm run dev` in `twin3d/`) and the backend (`python -m uvicorn backend.main:app --port 8000` from the repo root). Get a token from `POST /api/v1/auth/login` with a demo user from `backend/seeds/seed_data.py`.
+2. Add `backendEntityId` to rooms, then write `campus3dAssets.json` for 3 rooms first: the computer lab, CR-201 and the dean's office (ADM-301). Send it to Sandesh, who seeds the backend.
+3. Make furniture in those rooms clickable with IDs from the list.
 4. Add the hover outline and name tag.
 5. Build the popup and the report form; post to the real endpoint.
 6. Add the status colours from `statusById`.
-7. PR to `main`. Then fill in the rest of the rooms.
+7. Add the postMessage bridge (section 4.6). PR to `main`. Then fill in the rest of the rooms.
 
 ## 8. Done means
 
