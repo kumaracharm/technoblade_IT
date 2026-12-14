@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     # Graph Engine
     REBUILD_GRAPH_ON_STARTUP: bool = True
     
+    # Streaming / sensor failure handling
+    KAFKA_BOOTSTRAP: str = ""  # empty = Kafka consumer disabled
+    KAFKA_TOPIC: str = "campus.telemetry"
+    SENSOR_STALE_SECONDS: int = 15
+
     # Logging
     LOG_LEVEL: str = "INFO"
 

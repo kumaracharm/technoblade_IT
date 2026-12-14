@@ -1,5 +1,6 @@
 "use client";
 
+import { API_BASE } from "@/services/config";
 import React, { useState } from "react";
 import {
   Shield,
@@ -50,7 +51,7 @@ export function GlassLoginModal({
 
     try {
       // Authenticate with real FastAPI backend
-      const res = await fetch("http://127.0.0.1:8000/api/v1/auth/token", {
+      const res = await fetch(`${API_BASE}/auth/token`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -1,5 +1,6 @@
 "use client";
 
+import { API_BASE } from "@/services/config";
 import React, { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -200,7 +201,7 @@ export function CampusCanvas3D({
 
     const connectSse = () => {
       try {
-        eventSource = new EventSource("http://127.0.0.1:8000/api/v1/demo/stream");
+        eventSource = new EventSource(`${API_BASE}/demo/stream`);
         eventSource.onopen = () => {
           if (isMounted) setIsSseConnected(true);
         };

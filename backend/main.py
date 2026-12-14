@@ -54,7 +54,14 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
 
+    from backend.streaming.heartbeat import heartbeat
+    from backend.streaming.kafka_consumer import start_kafka_consumer
+    heartbeat.start()
+    start_kafka_consumer()
+
     yield
+
+    heartbeat.stop()
 
     logger.info("Shutting down OMNIS-X backend...")
 
@@ -92,6 +99,9 @@ if os.path.isdir(pwa_public_dir):
 # Mount API Routers (both with /api/v1 prefix and root prefix for flexible client compatibility)
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 app.include_router(api_router)
+
+from backend.streaming.kafka_consumer import router as streaming_router  # noqa: E402
+app.include_router(streaming_router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/health", tags=["Health"])

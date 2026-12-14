@@ -1,0 +1,107 @@
+"""
+Sensor heartbeat: tracks last_seen per source entity. A sensor silent for
+SENSOR_STALE_SECONDS goes UNKNOWN (never 0, never UNAVAILABLE) with ONE
+"Sensor offline" incident; when data resumes the previous status is restored.
+State is in-memory (shortcut: lost on restart, sensors re-register on next event).
+"""
+import logging
+import threading
+from datetime import datetime, timedelta
+from typing import Dict, Optional
+from backend.config import settings
+from backend.schemas.common import OperationalStatus, CriticalityLevel, ProvenanceSourceType
+
+logger = logging.getLogger("omnis_x.heartbeat")
+HUMAN_SOURCES = {ProvenanceSourceType.REPORTED, ProvenanceSourceType.STUDENT_REPORTED}
+
+
+class SensorHeartbeat:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._seen: Dict[str, dict] = {}  # id -> {last_seen, source_type, prev_status (set while offline)}
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    def reset(self):
+        with self._lock:
+            self._seen.clear()
+
+    @staticmethod
+    def _set_status(db, entity, status: str):
+        from backend.graph.repository import graph_repository
+        entity.operational_status = status
+        if entity.operational_state:
+            entity.operational_state.current_status = status
+        db.commit()
+        if entity.entity_id in graph_repository.graph:
+            graph_repository.graph.nodes[entity.entity_id]["operational_status"] = status
+
+    def on_event(self, db, event, now: Optional[datetime] = None):
+        """Called for every ingested event (HTTP and Kafka). Human reports are not sensor data."""
+        if event.source_type in HUMAN_SOURCES:
+            return
+        from backend.models.entity import EntityModel
+        now = now or datetime.utcnow()
+        with self._lock:
+            st = self._seen.setdefault(event.entity_id, {"prev_status": None})
+            st["last_seen"], st["source_type"] = now, event.source_type
+            prev, st["prev_status"] = st["prev_status"], None
+        if prev:
+            ent = db.query(EntityModel).filter_by(entity_id=event.entity_id).first()
+            # only restore if nothing else (e.g. an incident) changed it meanwhile
+            if ent and ent.operational_status == OperationalStatus.UNKNOWN.value:
+                self._set_status(db, ent, prev)
+            logger.info("Sensor %s back online, status restored to %s", event.entity_id, prev)
+
+    def check(self, db, now: Optional[datetime] = None) -> list:
+        """Marks stale sensors UNKNOWN + one incident each. Returns newly-offline ids."""
+        from backend.models.entity import EntityModel
+        from backend.schemas.incident import IncidentCreate
+        from backend.services.incident_service import incident_service
+        now = now or datetime.utcnow()
+        limit = timedelta(seconds=settings.SENSOR_STALE_SECONDS)
+        with self._lock:
+            stale = [(i, s["source_type"]) for i, s in self._seen.items()
+                     if s["prev_status"] is None and now - s["last_seen"] > limit]
+        done = []
+        for eid, src in stale:
+            ent = db.query(EntityModel).filter_by(entity_id=eid).first()
+            if not ent:
+                continue
+            prev = ent.operational_status
+            self._set_status(db, ent, OperationalStatus.UNKNOWN.value)
+            with self._lock:
+                self._seen[eid]["prev_status"] = prev
+            incident_service.create_incident(db, IncidentCreate(
+                title=f"Sensor offline: {eid}",
+                description=f"No telemetry from {eid} for over {settings.SENSOR_STALE_SECONDS}s. "
+                            f"Status set to UNKNOWN (was {prev}); readings are not assumed to be zero.",
+                root_entity_id=eid, source_type=src, priority=CriticalityLevel.MEDIUM,
+            ))
+            logger.warning("Sensor %s offline -> UNKNOWN (was %s)", eid, prev)
+            done.append(eid)
+        return done
+
+    def _loop(self):
+        from backend.database import SessionLocal
+        while not self._stop.wait(5):
+            db = SessionLocal()
+            try:
+                self.check(db)
+            except Exception:
+                logger.exception("heartbeat check failed")
+            finally:
+                db.close()
+
+    def start(self):
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._loop, name="sensor-heartbeat", daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self._stop.set()
+
+
+heartbeat = SensorHeartbeat()

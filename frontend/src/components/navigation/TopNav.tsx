@@ -1,5 +1,6 @@
 "use client";
 
+import { API_BASE } from "@/services/config";
 import React, { useState, useEffect, useRef } from "react";
 import {
   Search,
@@ -73,7 +74,7 @@ export function TopNav({
   useEffect(() => {
     const fetchUnread = async () => {
       try {
-        const res = await fetch("http://localhost:8000/api/v1/inbox/messages");
+        const res = await fetch(`${API_BASE}/inbox/messages`);
         if (res.ok) {
           const d = await res.json();
           setInboxUnreadCount(d.unread_count ?? 0);

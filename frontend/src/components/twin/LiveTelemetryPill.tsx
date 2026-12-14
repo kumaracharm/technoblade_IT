@@ -1,5 +1,6 @@
 "use client";
 
+import { API_BASE } from "@/services/config";
 import React, { useEffect, useState, useRef } from "react";
 import { Sliders, Zap, AlertTriangle, CheckCircle2 } from "lucide-react";
 
@@ -10,7 +11,7 @@ interface LiveTelemetryPillProps {
 }
 
 export function LiveTelemetryPill({
-  streamUrl = "http://127.0.0.1:8000/api/v1/demo/stream",
+  streamUrl = `${API_BASE}/demo/stream`,
   onVoltageChange,
   externalVoltage,
 }: LiveTelemetryPillProps) {

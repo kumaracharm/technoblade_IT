@@ -59,21 +59,9 @@ python -m uvicorn backend.main:app --port 8000   # from the repo root
 
 ---
 
-## 3. First fix: no hardcoded API URL
+## 3. API URL (done)
 
-The old frontend has `http://127.0.0.1:8000` hardcoded in **15 places**. Replace every one with a single setting:
-
-```ts
-// src/services/config.ts
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
-```
-
-```bash
-# frontend/.env.example (commit this one; never commit .env.local)
-NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
-```
-
-Then every call becomes `fetch(`${API_URL}/api/v1/incidents`)`. Do this in your first PR, because the demo machine's IP will differ from yours.
+**Already fixed by Sandesh.** All API calls use `API_BASE` from `src/services/config.ts`. It defaults to the host that served the page on port 8000 (so other laptops on the LAN work), and `NEXT_PUBLIC_API_URL` overrides it. Always import `API_BASE`; never type `http://127.0.0.1:8000` again.
 
 ---
 

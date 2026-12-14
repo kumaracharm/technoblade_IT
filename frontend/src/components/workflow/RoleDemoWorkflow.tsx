@@ -1,5 +1,6 @@
 "use client";
 
+import { API_BASE } from "@/services/config";
 import React, { useState } from "react";
 import {
   ShieldAlert,
@@ -85,7 +86,7 @@ export function RoleDemoWorkflow({
         },
       };
 
-      const res = await fetch("http://127.0.0.1:8000/api/v1/incidents", {
+      const res = await fetch(`${API_BASE}/incidents`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -108,7 +109,7 @@ export function RoleDemoWorkflow({
   const handleHodReview = async () => {
     setIsSubmitting(true);
     try {
-      await fetch(`http://127.0.0.1:8000/api/v1/incidents/${incidentId}/workflow-step`, {
+      await fetch(`${API_BASE}/incidents/${incidentId}/workflow-step`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -129,7 +130,7 @@ export function RoleDemoWorkflow({
   const handleFacultyAcknowledge = async () => {
     setIsSubmitting(true);
     try {
-      await fetch(`http://127.0.0.1:8000/api/v1/incidents/${incidentId}/workflow-step`, {
+      await fetch(`${API_BASE}/incidents/${incidentId}/workflow-step`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

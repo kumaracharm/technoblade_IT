@@ -63,6 +63,10 @@ class GraphImpactPropagationEngine:
             curr_node = graph.nodes.get(curr_id, {})
             curr_op_status = OperationalStatus(curr_node.get("operational_status", OperationalStatus.OPERATIONAL.value))
 
+            # UNKNOWN (sensor offline) is missing data, not a failure: never cascade from it
+            if curr_op_status == OperationalStatus.UNKNOWN:
+                continue
+
             # Traverse outgoing edges
             for successor_id in graph.successors(curr_id):
                 edge_id = f"{curr_id}->{successor_id}"
