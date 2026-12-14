@@ -1,101 +1,193 @@
 @import "tailwindcss";
 
-:root {
-  /* Palette: Charcoal Base */
-  --charcoal-black: #0C0D0E;
-  --charcoal-deep: #121316;
-  --charcoal-surface: #18191E;
-  --charcoal-elevated: #20222A;
-  --charcoal-border: #2D303B;
-  --charcoal-border-light: #3F4352;
-
-  /* Palette: Dusty Purple */
-  --dusty-purple: #9D8EB5;
-  --dusty-purple-light: #BDB0D3;
-  --dusty-purple-deep: #5A4E70;
-  --dusty-purple-subtle: #383046;
-  --dusty-purple-tint: rgba(157, 142, 181, 0.14);
-
-  /* Palette: Gold */
-  --gold: #D4AF37;
-  --gold-bright: #F5D061;
-  --gold-soft: #E6C45E;
-  --gold-deep: #91751F;
-  --gold-tint: rgba(212, 175, 55, 0.14);
-
-  /* Semantic Status Overlays */
-  --status-nominal: #52B788;
-  --status-degraded: #E5A83B;
-  --status-critical: #E05D5D;
+@theme {
+  --font-display: var(--font-display), "Pixelify Sans", monospace;
+  --font-pixel: var(--font-pixel), "VT323", monospace;
+  --font-body: var(--font-body), "Rubik", system-ui, sans-serif;
 }
 
-html, body {
-  background-color: #0E0F12;
-  color: #E2E1E6;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+:root {
+  color-scheme: light dark;
+  --bg:      light-dark(#efe8d8, #0f1220);   /* sand by day, night sky */
+  --band:    light-dark(#e4dcc8, #151929);
+  --panel:   light-dark(#fbf7ec, #22263a);
+  --line:    light-dark(#b3a78a, #3d4360);
+  --ink:     light-dark(#1f1a12, #f1f1ea);
+  --mute:    light-dark(#6b604c, #a3a8bd);
+  --red:     light-dark(#c81e14, #ff3b2a);   /* redstone: requests, failures */
+  --cyan:    light-dark(#0e8f8c, #4fe3e0);   /* live data */
+  --emerald: light-dark(#18924a, #3ccf63);   /* fixed, success */
+  --gold:    light-dark(#a87a00, #f5c542);   /* approval, selected, backup */
+  --stone:   light-dark(#9a9a9a, #6f7385);   /* storage, disabled */
+  --lapis:   light-dark(#3d63c9, #4a74e0);   /* rooms in normal state */
+}
+
+html.light {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
   margin: 0;
   padding: 0;
-  height: 100%;
+  min-height: 100%;
   width: 100%;
-  overflow: hidden;
+  overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Custom charcoal & gold scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #121316;
-}
-::-webkit-scrollbar-thumb {
-  background: #2D303B;
-  border-radius: 3px;
-  border: 1px solid #3F4352;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #5A4E70;
+/* 16px block-world grid background */
+.bg-pixel-grid {
+  background-color: var(--band);
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--line) 22%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--line) 22%, transparent) 1px, transparent 1px);
+  background-size: 16px 16px;
 }
 
-/* Floorplan CAD grid styling in Charcoal & Dusty Purple */
-.cad-grid-pattern {
-  background-color: #101114;
-  background-image: 
-    linear-gradient(rgba(157, 142, 181, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(157, 142, 181, 0.08) 1px, transparent 1px),
-    linear-gradient(rgba(45, 48, 59, 0.35) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(45, 48, 59, 0.35) 1px, transparent 1px);
-  background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
-  background-position: -1px -1px, -1px -1px, -1px -1px, -1px -1px;
+/* Blocky panel & button bevels */
+.block-bevel {
+  border: 3px solid var(--line);
+  border-radius: 0;
+  box-shadow:
+    inset 2px 2px 0 rgb(255 255 255 / 0.2),
+    inset -2px -2px 0 rgb(0 0 0 / 0.2);
 }
 
-/* Pulsing radar effects */
-@keyframes pulse-ring {
-  0% { transform: scale(0.8); opacity: 0.8; }
-  50% { transform: scale(1.6); opacity: 0.15; }
-  100% { transform: scale(2.2); opacity: 0; }
+.block-bevel-sm {
+  border: 2px solid var(--line);
+  border-radius: 0;
+  box-shadow:
+    inset 1px 1px 0 rgb(255 255 255 / 0.18),
+    inset -1px -1px 0 rgb(0 0 0 / 0.18);
 }
 
-.animate-pulse-ring {
-  animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+.block-tooltip {
+  background-color: #1b1028;
+  border: 3px solid #2a0f5c;
+  box-shadow: inset 0 0 0 2px #5021a8;
+  color: #f1f1ea;
+  border-radius: 0;
 }
 
-/* Electrical Gold Energy Flow Animation */
-@keyframes gold-energy-flow {
-  to {
-    stroke-dashoffset: -40;
+/* Typography helpers */
+.font-display-pixel {
+  font-family: var(--font-display);
+}
+
+.font-pixel {
+  font-family: var(--font-pixel);
+  font-size: max(16px, 1em);
+  line-height: 1.1;
+}
+
+/* Blocky steps() animations */
+@keyframes place-block {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(2px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
-.animate-energy-flow {
-  stroke-dasharray: 6 4;
-  animation: gold-energy-flow 1.2s linear infinite;
+@keyframes heart-hop {
+  0% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-6px);
+  }
+  100% {
+    transform: translateY(0);
+  }
 }
 
-/* Dusty Purple Data Flow Animation */
-.animate-data-flow {
-  stroke-dasharray: 4 6;
-  animation: gold-energy-flow 0.9s linear infinite;
+@keyframes pixel-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes redstone-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--red) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--red) 0%, transparent);
+  }
+}
+
+@keyframes toast-slide {
+  0% {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-place-block {
+  animation: place-block 220ms steps(4, end) both;
+}
+
+.animate-heart-hop {
+  animation: heart-hop 260ms steps(3, end);
+}
+
+.animate-pixel-spin {
+  animation: pixel-spin 800ms steps(8, end) infinite;
+}
+
+.animate-redstone-pulse {
+  animation: redstone-pulse 1.4s steps(4, end) infinite;
+}
+
+.animate-toast-slide {
+  animation: toast-slide 200ms steps(4, end) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-place-block,
+  .animate-heart-hop,
+  .animate-pixel-spin,
+  .animate-redstone-pulse,
+  .animate-toast-slide {
+    animation: none !important;
+  }
+}
+
+/* Custom blocky scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--band);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border: 2px solid var(--band);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--gold);
 }

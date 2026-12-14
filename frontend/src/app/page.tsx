@@ -1,379 +1,235 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { TopNav } from "@/components/navigation/TopNav";
-import { ToolRail } from "@/components/navigation/ToolRail";
-import { CampusCanvas3D } from "@/components/canvas3d/CampusCanvas3D";
-import { LiveTelemetryPill } from "@/components/twin/LiveTelemetryPill";
-import { SimulationPanel } from "@/components/simulation/SimulationPanel";
-import { CinematicIntro } from "@/components/cinematic/CinematicIntro";
-import { PaperPlaneLaunch } from "@/components/landing/PaperPlaneLaunch";
-import { ThunderEvent } from "@/components/landing/ThunderEvent";
-import { GlassLoginModal } from "@/components/auth/GlassLoginModal";
-import { CommandWorkspace } from "@/components/command/CommandWorkspace";
-import { ResponseWorkspace } from "@/components/response/ResponseWorkspace";
-import { ReportIncidentModal } from "@/components/reporting/ReportIncidentModal";
-import { KungFuPandaProfile, KUNG_FU_PANDA_PERSONAS, PersonaProfile } from "@/components/profile/KungFuPandaProfile";
-import {
-  CampusEntity,
-  EntityRelationship,
-  ActiveLayerId,
-} from "@/types/digital-twin";
-import { CAMPUS_FLOORS } from "@/data/spatial-campus";
-import { DigitalTwinApi } from "@/services/api";
-import { InstitutionalCommandHero } from "@/components/landing/InstitutionalCommandHero";
-import { AuthService, AuthSession } from "@/services/auth";
-import { ShieldAlert, Smartphone, ArrowRight, UserCheck, KeyRound } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { AuthService, DEMO_ACCOUNTS, DemoAccountMeta, DemoRole } from "@/services/auth";
+import { API_BASE } from "@/services/config";
+import { BlockPanel } from "@/components/ui/BlockPanel";
+import { BlockButton } from "@/components/ui/BlockButton";
+import { PixelIcon, PixelIconName } from "@/components/ui/PixelIcon";
+import { PixelAvatar } from "@/components/ui/PixelAvatar";
 
-export default function DigitalTwinExplorerPage() {
-  // Cinematic Intro Screen State (plays on page load/refresh, then transitions smoothly)
-  const [showIntro, setShowIntro] = useState<boolean>(true);
+function getDashboardRoute(role: DemoRole): string {
+  switch (role) {
+    case "STUDENT":
+      return "/student";
+    case "HOD_ACADEMIC":
+      return "/faculty";
+    case "TECHNICIAN":
+      return "/worker";
+    case "SUPER_ADMIN":
+    case "FACILITY_MANAGER":
+    default:
+      return "/admin";
+  }
+}
 
-  // Kung Fu Panda Themed RBAC & Persona Profile
-  const [currentPersona, setCurrentPersona] = useState<PersonaProfile>(KUNG_FU_PANDA_PERSONAS[0]);
-  const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
+const ROLE_ICONS: Record<DemoRole, PixelIconName> = {
+  STUDENT: "phone",
+  HOD_ACADEMIC: "book",
+  TECHNICIAN: "pickaxe",
+  FACILITY_MANAGER: "wrench",
+  SUPER_ADMIN: "seal",
+};
 
-  // Three-Dashboard Shared-State Workspace Ecosystem
-  const [activeWorkspace, setActiveWorkspace] = useState<"COMMAND" | "TWIN" | "RESPONSE">("COMMAND");
+export default function LoginPage() {
+  const router = useRouter();
+  const [selected, setSelected] = useState<DemoAccountMeta>(DEMO_ACCOUNTS[0]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  // Auto-detect entry port for multi-port deployment (3000 -> Command, 3001 -> Twin, 3002 -> Response)
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const port = window.location.port;
-      if (port === "3001") setActiveWorkspace("TWIN");
-      else if (port === "3002") setActiveWorkspace("RESPONSE");
-      else if (port === "3000") setActiveWorkspace("COMMAND");
+    const existing = AuthService.getSession();
+    if (existing?.user?.role) {
+      router.replace(getDashboardRoute(existing.user.role));
     }
-  }, []);
+  }, [router]);
 
-  // Institutional Authentication & RBAC Session State
-  const [authSession, setAuthSession] = useState<AuthSession | null>(null);
-  const [isAuthLoaded, setIsAuthLoaded] = useState<boolean>(false);
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+    setError(null);
 
-  useEffect(() => {
-    const current = AuthService.getSession();
-    setAuthSession(current);
-    setIsAuthLoaded(true);
-
-    const unsub = AuthService.onAuthChange((newSession) => {
-      setAuthSession(newSession);
-    });
-    return () => unsub();
-  }, []);
-
-  // Navigation & Floor State
-  const [currentFloor, setCurrentFloor] = useState<string>("FLOOR-1");
-
-  // Visual Layers State
-  const [activeLayers, setActiveLayers] = useState<Set<ActiveLayerId>>(
-    new Set<ActiveLayerId>([
-      "OPERATIONAL_STATUS",
-      "ELECTRICAL_GRID",
-      "NETWORK_TOPOLOGY",
-      "ACADEMIC_TIMETABLE",
-    ])
-  );
-
-  // Entity Data & Selection
-  const [entities, setEntities] = useState<CampusEntity[]>([]);
-  const [entityMap, setEntityMap] = useState<Map<string, CampusEntity>>(new Map());
-  const [relationships, setRelationships] = useState<EntityRelationship[]>([]);
-  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
-
-  // Active Incident Focus for Response Workspace
-  const [targetIncidentId, setTargetIncidentId] = useState<string | null>(null);
-
-  // Chaos Simulation State
-  const [isSimModalOpen, setIsSimModalOpen] = useState<boolean>(false);
-  const [simulationActive, setSimulationActive] = useState<boolean>(false);
-  const [incidentAffectedIds, setIncidentAffectedIds] = useState<Set<string>>(new Set());
-
-  // Incident Reporting Modal State
-  const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
-
-  // Load campus entities and relationships on startup
-  useEffect(() => {
-    let isMounted = true;
-
-    Promise.all([DigitalTwinApi.getEntities(), DigitalTwinApi.getRelationships()])
-      .then(([ents, rels]) => {
-        if (!isMounted) return;
-
-        // If backend returned entities, populate state
-        if (ents.length > 0) {
-          setEntities(ents);
-          const map = new Map<string, CampusEntity>();
-          ents.forEach((e) => map.set(e.entity_id, e));
-          setEntityMap(map);
-        } else {
-          // Fallback initial entities if backend is cold-starting
-          const fallbackEnts: CampusEntity[] = [
-            {
-              entity_id: "LAB-01-EE",
-              entity_type: "LABORATORY",
-              name: "Electronics & Microcontroller Laboratory",
-              description: "Undergraduate electronics test benches and embedded hardware lab",
-              parent_entity_id: "FLOOR-1",
-              location: "Room 101, First Floor",
-              criticality: "HIGH",
-              operational_status: "OPERATIONAL",
-              metadata_json: { capacity: 40, workstation_count: 20 },
-            },
-            {
-              entity_id: "LAB-02-ROBOTICS",
-              entity_type: "LABORATORY",
-              name: "AI, Autonomous Systems & Robotics Laboratory",
-              description: "Advanced research laboratory with edge GPU workstations and drone test cage",
-              parent_entity_id: "FLOOR-1",
-              location: "Room 102, First Floor",
-              criticality: "HIGH",
-              operational_status: "OPERATIONAL",
-              metadata_json: { capacity: 35, workstation_count: 18 },
-            },
-            {
-              entity_id: "FEEDER-LABS-F1",
-              entity_type: "FEEDER",
-              name: "Feeder Bus F1 - First Floor Research Labs",
-              description: "Dedicated 415V three-phase sub-feeder supplying L1 laboratories",
-              parent_entity_id: "FLOOR-1",
-              location: "Riser Shaft 1B",
-              criticality: "HIGH",
-              operational_status: "OPERATIONAL",
-              metadata_json: { capacity_kw: 180 },
-            },
-            {
-              entity_id: "METER-FEEDER-F1",
-              entity_type: "POWER_METER",
-              name: "Digital Power Meter - Feeder F1",
-              description: "Modbus multi-function power meter measuring voltage, current, and active power",
-              parent_entity_id: "FEEDER-LABS-F1",
-              location: "Riser Shaft 1B",
-              criticality: "HIGH",
-              operational_status: "OPERATIONAL",
-              metadata_json: { nominal_voltage: 415.0 },
-            },
-          ];
-          setEntities(fallbackEnts);
-          const map = new Map<string, CampusEntity>();
-          fallbackEnts.forEach((e) => map.set(e.entity_id, e));
-          setEntityMap(map);
-        }
-
-        setRelationships(rels);
-      })
-      .catch((err) => console.warn("Initial entities fetch error:", err));
-
-    return () => {
-      isMounted = false;
+    const userIdMap: Record<DemoRole, string> = {
+      SUPER_ADMIN: "USR-SUPER-ADMIN",
+      FACILITY_MANAGER: "USR-FACILITY-MGR",
+      HOD_ACADEMIC: "USR-HOD-CS",
+      TECHNICIAN: "USR-TECH-01",
+      STUDENT: "USR-STU-01",
     };
-  }, []);
 
-  // Layer toggle handler
-  const handleToggleLayer = (layerId: ActiveLayerId) => {
-    setActiveLayers((prev) => {
-      const next = new Set(prev);
-      if (next.has(layerId)) {
-        next.delete(layerId);
-      } else {
-        next.add(layerId);
+    try {
+      const res = await fetch(`${API_BASE}/auth/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: userIdMap[selected.role],
+          role: selected.role,
+        }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        AuthService.saveExternalSession({
+          token: data.access_token || data.token || `demo-${selected.role}`,
+          user: {
+            user_id: data.user_id || userIdMap[selected.role],
+            username: selected.username,
+            full_name: selected.fullName,
+            role: selected.role,
+            department: selected.department,
+            permissions: selected.capabilities,
+          },
+          expiresAt: Date.now() + 8 * 60 * 60 * 1000,
+        });
+        router.push(getDashboardRoute(selected.role));
+        return;
       }
-      return next;
-    });
-  };
-
-  // Simulation handlers
-  const handleApplySimulation = (affectedIds: string[]) => {
-    setSimulationActive(true);
-    setIncidentAffectedIds(new Set(affectedIds));
-  };
-
-  const handleClearSimulation = () => {
-    setSimulationActive(false);
-    setIncidentAffectedIds(new Set());
-  };
-
-  // Dynamic Glassmorphism Login State
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
-
-  // If opening animation is triggered, render application's distinct cinematic entry
-  if (showIntro) {
-    if (activeWorkspace === "COMMAND") {
-      return <PaperPlaneLaunch onComplete={() => setShowIntro(false)} />;
-    } else if (activeWorkspace === "RESPONSE") {
-      return <ThunderEvent onComplete={() => setShowIntro(false)} />;
+      throw new Error(`Auth returned ${res.status}`);
+    } catch {
+      // Fallback to local session if backend is offline
+      AuthService.saveExternalSession({
+        token: `offline-demo-${selected.role}`,
+        user: {
+          user_id: userIdMap[selected.role],
+          username: selected.username,
+          full_name: selected.fullName,
+          role: selected.role,
+          department: selected.department,
+          permissions: selected.capabilities,
+        },
+        expiresAt: Date.now() + 8 * 60 * 60 * 1000,
+      });
+      router.push(getDashboardRoute(selected.role));
+    } finally {
+      setIsLoading(false);
     }
-    return (
-      <CinematicIntro
-        onEnter={() => setShowIntro(false)}
-        onSkip={() => setShowIntro(false)}
-      />
-    );
-  }
-
-  // 1. Institutional Hero & Authentication Entry Screen for Command Centre
-  if (isAuthLoaded && activeWorkspace === "COMMAND" && !authSession) {
-    return (
-      <InstitutionalCommandHero
-        onEnterCommandCentre={(s) => setAuthSession(s)}
-        onExploreWorkspace={(ws) => {
-          if (ws === "COMMAND") {
-            if (typeof window !== "undefined" && window.location.port !== "3000") {
-              window.location.href = "http://localhost:3000";
-            } else {
-              setActiveWorkspace("COMMAND");
-            }
-          } else if (ws === "TWIN") {
-            if (typeof window !== "undefined" && window.location.port !== "3001") {
-              window.location.href = "http://localhost:3001";
-            } else {
-              setActiveWorkspace("TWIN");
-            }
-          } else if (ws === "RESPONSE") {
-            if (typeof window !== "undefined" && window.location.port !== "3002") {
-              window.location.href = "http://localhost:3002";
-            } else {
-              setActiveWorkspace("RESPONSE");
-            }
-          }
-        }}
-      />
-    );
-  }
+  };
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#0E0F12] text-[#E2E1E6] font-sans select-none">
-      {/* 1. TOP NAVIGATION WITH THREE-DASHBOARD WORKSPACE TABS */}
-      <TopNav
-        currentFloor={currentFloor}
-        onSelectFloor={setCurrentFloor}
-        simulationActive={simulationActive}
-        onToggleSimulation={() => setIsSimModalOpen(true)}
-        allEntities={entities}
-        onSelectEntity={(entId) => {
-          setSelectedEntityId(entId);
-          setActiveWorkspace("TWIN");
-        }}
-        activeWorkspace={activeWorkspace}
-        onSelectWorkspace={(ws) => {
-          if (ws === "COMMAND") {
-            if (typeof window !== "undefined" && window.location.port !== "3000") {
-              window.location.href = "http://localhost:3000";
-            } else {
-              setActiveWorkspace("COMMAND");
-            }
-          } else if (ws === "TWIN") {
-            if (typeof window !== "undefined" && window.location.port !== "3001") {
-              window.location.href = "http://localhost:3001";
-            } else {
-              setActiveWorkspace("TWIN");
-            }
-          } else if (ws === "RESPONSE") {
-            if (typeof window !== "undefined" && window.location.port !== "3002") {
-              window.location.href = "http://localhost:3002";
-            } else {
-              setActiveWorkspace("RESPONSE");
-            }
-          }
-        }}
-        onOpenReportModal={() => setIsReportModalOpen(true)}
-        onOpenProfile={() => setIsLoginModalOpen(true)}
-        currentPersona={currentPersona}
-        onSelectPersona={setCurrentPersona}
-        onReplayIntro={() => setShowIntro(true)}
-      />
+    <div className="min-h-screen bg-pixel-grid flex flex-col items-center justify-center p-4 sm:p-8">
+      <div className="w-full max-w-4xl space-y-6">
+        {/* Title Banner */}
+        <BlockPanel animate className="text-center py-6">
+          <div className="flex items-center justify-center gap-3 mb-2">
+            <PixelIcon name="grass" size={40} />
+            <h1 className="font-display-pixel text-[40px] sm:text-[52px] leading-none tracking-tight">
+              TwinCraft
+            </h1>
+          </div>
+          <p className="font-pixel text-[22px] text-[var(--gold)]">
+            Technoblade Institution of Technology
+          </p>
+          <p className="text-sm text-[var(--mute)] mt-1 max-w-xl mx-auto">
+            Cyber-Physical Digital Twin &amp; Campus Resilience Command
+          </p>
+        </BlockPanel>
 
-      {/* 2. MAIN APPLICATION WORKSPACE CONTENT */}
-      <div className="flex flex-1 w-full overflow-hidden relative min-h-0 min-w-0">
-        {activeWorkspace === "COMMAND" ? (
-          <CommandWorkspace
-            currentPersona={currentPersona}
-            onNavigateToTwin={(entityId) => {
-              if (entityId) setSelectedEntityId(entityId);
-              setActiveWorkspace("TWIN");
-            }}
-            onNavigateToResponse={(incidentId) => {
-              if (incidentId) setTargetIncidentId(incidentId);
-              setActiveWorkspace("RESPONSE");
-            }}
-            onOpenReportModal={() => setIsReportModalOpen(true)}
-            onOpenSimulation={() => setIsSimModalOpen(true)}
-          />
-        ) : activeWorkspace === "RESPONSE" ? (
-          <ResponseWorkspace
-            initialIncidentId={targetIncidentId}
-            onNavigateToTwin={(entityId) => {
-              if (entityId) setSelectedEntityId(entityId);
-              setActiveWorkspace("TWIN");
-            }}
-          />
-        ) : (
-          /* DIGITAL TWIN 3D UNIFIED WORKSPACE (100% FULL SCREEN VIEWPORT - NO SQUEEZING SIDEBARS) */
-          <main className="w-full h-full overflow-hidden relative min-h-0 min-w-0">
-            <div className="w-full h-full relative overflow-hidden min-h-0 min-w-0">
-              <CampusCanvas3D
-                selectedEntityId={selectedEntityId}
-                onSelectEntity={setSelectedEntityId}
-                incidentAffectedIds={incidentAffectedIds}
-                simulationActive={simulationActive}
-                currentFloor={currentFloor}
-                onSelectFloor={setCurrentFloor}
-              />
+        {/* Main Login Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+          {/* Role Selector */}
+          <BlockPanel animate className="lg:col-span-3 space-y-3">
+            <h2 className="font-pixel text-[24px] border-b-2 border-[var(--line)] pb-2">
+              1. Choose Your Role
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {DEMO_ACCOUNTS.map((acc) => {
+                const isSelected = selected.role === acc.role;
+                return (
+                  <button
+                    key={acc.role}
+                    type="button"
+                    onClick={() => setSelected(acc)}
+                    className={`text-left p-3 border-[3px] cursor-pointer transition-transform duration-75 active:translate-y-[1px] focus-visible:outline-[3px] focus-visible:outline-[var(--gold)] ${
+                      isSelected
+                        ? "bg-[var(--band)] border-[var(--gold)]"
+                        : "bg-[var(--panel)] border-[var(--line)] hover:border-[var(--ink)]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <PixelAvatar userId={acc.username} size={32} />
+                      <div className="min-w-0">
+                        <div className="font-pixel text-[20px] leading-tight truncate">
+                          {acc.roleTitle}
+                        </div>
+                        <div className="text-xs text-[var(--mute)] truncate">
+                          {acc.fullName}
+                        </div>
+                      </div>
+                      <div className="ml-auto shrink-0">
+                        <PixelIcon name={ROLE_ICONS[acc.role]} size={20} />
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
+          </BlockPanel>
 
-            {/* Compact Bottom-Right Live SSE Telemetry Waveform Widget (1/16 proportion) */}
-            <LiveTelemetryPill />
-          </main>
-        )}
+          {/* Selected Role Briefing & Enter */}
+          <BlockPanel animate tone="band" className="lg:col-span-2 flex flex-col justify-between gap-4">
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div className="flex items-center gap-3 border-b-2 border-[var(--line)] pb-3">
+                <PixelAvatar userId={selected.username} size={44} />
+                <div>
+                  <div className="font-pixel text-[24px] leading-none">
+                    {selected.fullName}
+                  </div>
+                  <div className="font-pixel text-[18px] text-[var(--gold)]">
+                    {selected.roleTitle}
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-sm text-[var(--ink)]">{selected.description}</p>
+
+              <ul className="space-y-1.5 text-xs text-[var(--mute)]">
+                {selected.capabilities.slice(0, 3).map((cap, i) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <PixelIcon name="check" size={14} className="shrink-0 mt-0.5" />
+                    <span>{cap}</span>
+                  </li>
+                ))}
+              </ul>
+
+              {error && (
+                <div className="p-2 border-2 border-[var(--red)] text-[var(--red)] font-pixel text-[18px]">
+                  {error}
+                </div>
+              )}
+
+              <BlockButton
+                type="submit"
+                variant="primary"
+                size="lg"
+                className="w-full"
+                disabled={isLoading}
+              >
+                <PixelIcon name="gate" size={22} />
+                {isLoading ? "Entering..." : `Enter as ${selected.roleTitle}`}
+              </BlockButton>
+            </form>
+          </BlockPanel>
+        </div>
+
+        {/* Visual Flow Guide */}
+        <BlockPanel animate className="py-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+            {[
+              { icon: "phone" as PixelIconName, step: "1. Report", desc: "Student/Faculty logs hazard" },
+              { icon: "torch" as PixelIconName, step: "2. Analyze", desc: "TwinCraft maps cascade" },
+              { icon: "seal" as PixelIconName, step: "3. Approve", desc: "Admin authorizes recovery" },
+              { icon: "pickaxe" as PixelIconName, step: "4. Resolve", desc: "Worker completes task" },
+            ].map((item) => (
+              <div key={item.step} className="flex flex-col items-center gap-1 p-2 bg-[var(--band)] border-2 border-[var(--line)]">
+                <PixelIcon name={item.icon} size={22} />
+                <div className="font-pixel text-[19px]">{item.step}</div>
+                <div className="text-xs text-[var(--mute)]">{item.desc}</div>
+              </div>
+            ))}
+          </div>
+        </BlockPanel>
       </div>
-
-      {/* 3. SHADOW TWIN CHAOS SIMULATION MODAL */}
-      <SimulationPanel
-        isOpen={isSimModalOpen}
-        onClose={() => setIsSimModalOpen(false)}
-        onApplySimulationImpact={handleApplySimulation}
-        onClearSimulation={handleClearSimulation}
-      />
-
-      {/* 4. STUDENT & STAFF INCIDENT REPORTING PORTAL MODAL */}
-      <ReportIncidentModal
-        isOpen={isReportModalOpen}
-        onClose={() => setIsReportModalOpen(false)}
-        onIncidentReported={(inc) => {
-          setTargetIncidentId(inc.incident_id);
-        }}
-      />
-
-      {/* 4.5 DYNAMIC GLASSMORPHISM LOGIN MODAL */}
-      <GlassLoginModal
-        isOpen={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
-        defaultRole={
-          activeWorkspace === "TWIN"
-            ? "FACILITY_MANAGER"
-            : activeWorkspace === "RESPONSE"
-            ? "HOD"
-            : "PRINCIPAL"
-        }
-        appTitle={
-          activeWorkspace === "TWIN"
-            ? "OMNIS-X TWIN — SPATIAL ENGINEERING ACCESS"
-            : activeWorkspace === "RESPONSE"
-            ? "OMNIS-X RESPONSE — TACTICAL RECOVERY ACCESS"
-            : "OMNIS-X COMMAND — EXECUTIVE DIRECTORATE ACCESS"
-        }
-        onLoginSuccess={(persona) => {
-          setCurrentPersona(persona);
-          setIsLoginModalOpen(false);
-        }}
-      />
-
-      {/* 5. KUNG FU PANDA PERSONA & RBAC PROFILE MODAL */}
-      <KungFuPandaProfile
-        isOpen={isProfileOpen}
-        onClose={() => setIsProfileOpen(false)}
-        currentPersona={currentPersona}
-        onSelectPersona={setCurrentPersona}
-      />
     </div>
   );
 }

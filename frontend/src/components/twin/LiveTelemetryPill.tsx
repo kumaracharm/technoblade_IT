@@ -4,6 +4,7 @@ import { API_BASE } from "@/services/config";
 import React, { useEffect, useState, useRef } from "react";
 import { Sliders, Zap, AlertTriangle, CheckCircle2 } from "lucide-react";
 
+
 interface LiveTelemetryPillProps {
   streamUrl?: string;
   onVoltageChange?: (voltage: number) => void;
