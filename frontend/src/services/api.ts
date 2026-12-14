@@ -410,7 +410,7 @@ export class DigitalTwinApi {
       return list.map((i: any) => ({ ...i, severity: i.severity ?? i.priority ?? "MEDIUM" }));
     } catch (err) {
       console.warn("Error fetching incidents:", err);
-      return [];
+      throw err; // don't pretend there are no incidents
     }
   }
 

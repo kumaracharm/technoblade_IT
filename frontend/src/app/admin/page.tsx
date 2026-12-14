@@ -58,19 +58,18 @@ export default function AdminDashboardPage() {
 
   const loadAll = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
-    setError(null);
     try {
       const [incs, wos, ents] = await Promise.all([
         DigitalTwinApi.getIncidents(),
         DigitalTwinApi.getWorkOrders(),
         DigitalTwinApi.getEntities(),
       ]);
+      setError(null);
       setIncidents(incs);
       setWorkOrders(wos);
       setEntities(ents);
-      if (incs.length > 0 && !selectedIncident) {
-        setSelectedIncident(incs[0]);
-      }
+      // keep selection across polls, refreshing it with the latest data
+      setSelectedIncident((cur) => incs.find((i) => i.incident_id === cur?.incident_id) ?? cur ?? incs[0] ?? null);
 
       // Fetch audit logs
       const session = AuthService.getSession();
@@ -82,11 +81,11 @@ export default function AdminDashboardPage() {
         setAuditLogs(Array.isArray(auditData) ? auditData : auditData.logs || []);
       }
     } catch (err: any) {
-      setError(err?.message || "Failed to load command data");
+      if (!silent) setError(err?.message || "Failed to load command data");
     } finally {
       setLoading(false);
     }
-  }, [selectedIncident]);
+  }, []);
 
   useEffect(() => {
     loadAll();
@@ -336,6 +335,7 @@ export default function AdminDashboardPage() {
                     const st = String(ent.operational_status || "").toUpperCase();
                     if (st === "UNAVAILABLE" || st === "FAILED") acc[ent.entity_id] = "failed";
                     else if (st === "DEGRADED") acc[ent.entity_id] = "affected";
+                    else if (st === "UNKNOWN" || st === "OFFLINE") acc[ent.entity_id] = "unknown";
                     else acc[ent.entity_id] = "normal";
                     return acc;
                   }, {})}

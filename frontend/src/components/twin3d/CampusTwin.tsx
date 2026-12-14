@@ -18,7 +18,8 @@ export type EntityStatus =
   | "failed"
   | "backup"
   | "alternative"
-  | "fixed";
+  | "fixed"
+  | "unknown"; // offline sensor: no data, not healthy
 
 export interface CampusTwinProps {
   mode: "3d" | "wire";

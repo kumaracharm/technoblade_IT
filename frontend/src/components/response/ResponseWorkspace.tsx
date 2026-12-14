@@ -523,7 +523,7 @@ export function ResponseWorkspace({
       } else if (!selectedIncidentId) {
         setSelectedIncidentId("INC-DEMO-01");
       }
-    });
+    }).catch(() => {});
   }, [selectedIncidentId]);
 
   // Load or trigger incident analysis

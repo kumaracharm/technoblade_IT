@@ -39,10 +39,10 @@ export function LiveSensors() {
         <p className="text-sm opacity-70">No sensor machine connected yet.</p>
       ) : (
         <ul className="grid grid-cols-2 gap-1 text-sm font-mono">
-          {rows.map(([metric, r]) => (
+          {rows.filter(([, r]) => r).map(([metric, r]) => (
             <li key={metric} className={r.fresh ? "" : "opacity-50"} title={r.fresh ? "live" : "offline: last known value"}>
               <span className="opacity-70">{r.entity_id} · {metric}</span>{" "}
-              <strong>{Number(r.value).toFixed(1)}</strong>
+              <strong>{Number.isFinite(Number(r.value)) ? Number(r.value).toFixed(1) : "-"}</strong>
               {!r.fresh && <span className="ml-1 text-xs">(offline)</span>}
             </li>
           ))}
