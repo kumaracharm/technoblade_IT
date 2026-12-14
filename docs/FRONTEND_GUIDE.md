@@ -14,7 +14,7 @@ We are three people working in one repo: `kumaracharm/technoblade_IT`.
 | Area | Owner | Folders |
 |---|---|---|
 | Dashboards, app shell, role screens, theme, PWA | **You (frontend)** | `frontend/src/app/`, `frontend/src/components/` (except `twin3d/`), `frontend/src/styles/` |
-| 3D campus and wire view | 3D teammate | `frontend/src/components/twin3d/`, `frontend/src/data/campus3d*` |
+| 3D campus and wire view | 3D teammate | `twin3d/` (separate Vite app, branch `3d-map`; see `docs/3D_GUIDE.md`) |
 | Backend, engines, API, database, integration | Backend owner (Sandesh) | `backend/`, `docs/` |
 
 Rule: **edit only your folders**. If you need something changed in another area, open an issue or ask in the group, and don't edit it yourself. This is what stops merge conflicts.
@@ -232,21 +232,18 @@ Rules:
 
 ## 7. Working with the 3D teammate
 
-You own the **panels around** the 3D view; they own the **canvas**. Agree on this one interface and don't reach into each other's code:
+You own the **panels around** the 3D view; they own the **3D app** (`twin3d/`, a separate Vite app). Embed its build in an iframe and talk only through `postMessage`. The full message table is in `docs/3D_GUIDE.md` section 4.6:
 
 ```tsx
-// owned by the 3D teammate: src/components/twin3d/CampusTwin.tsx
-type EntityStatus = "normal" | "affected" | "failed" | "backup" | "alternative" | "fixed";
-
-<CampusTwin
-  mode="3d" | "wire"                         // toggle between 3D and wire view
-  selectedId={string | null}                 // you control selection
-  statusById={Record<string, EntityStatus>}  // you pass statuses from the API
-  onSelect={(id: string) => void}            // they call this when a room is clicked
-/>
+// src/components/twin/CampusTwin.tsx (yours: a thin iframe wrapper)
+<iframe src="/twin3d/" />
+// send:    { type: "init", apiUrl, token, role }, { type: "status", statusById }, { type: "focus", id }
+// receive: { type: "select", id }, { type: "reported", incident }
 ```
 
-Colour meaning inside the twin must match section 4.3: failed = red, backup = gold, alternative = green outline, fixed = green.
+Click-to-report (click a PC, popup, send) lives inside the 3D app. When you get `reported`, refresh the incident lists.
+
+Colour meaning inside the twin must match section 4.3: failed = red, backup = gold, alternative = green outline, fixed = green, unknown = grey dashed.
 
 When the user switches between 3D and wire mode, keep `selectedId`; the same entity stays selected.
 
