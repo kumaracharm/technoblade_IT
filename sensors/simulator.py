@@ -7,10 +7,14 @@
 stdin: "f <entity_id>" force fault | "d <entity_id>" drop 30s | "q" quit
 Messages are labelled source_type=SYNTHETIC (simulated data, never presented as real).
 """
-import argparse, json, random, sys, threading, time, urllib.request
+import argparse, json, os, random, sys, threading, time, urllib.request
+from collections import deque
 from datetime import datetime, timezone
 
 TOPIC = "campus.telemetry"
+BUFFER_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "buffer.jsonl")
+BUFFER_MAX = 5000
+DRAIN_PER_TICK = 500
 # (entity_id, metric, unit, baseline, walk step, (fault lo, fault hi), (clamp lo, clamp hi))
 # Fault ranges cross the critical thresholds in backend/engines/e1_detection.py.
 SENSORS = [
@@ -64,9 +68,45 @@ class Sensor:
 
 
 class Transport:
-    def __init__(self, kafka, api):
+    """Store-and-forward: readings that cannot be delivered are kept (memory + buffer.jsonl) and
+    re-sent in order, with their ORIGINAL timestamps, once the server is back."""
+
+    def __init__(self, kafka, api, buffer_path=BUFFER_PATH, buffer_max=BUFFER_MAX):
         self.kafka, self.api, self.producer, self.token = kafka, api.rstrip("/"), None, None
         self.backoff, self.retry_at = 1.0, 0.0
+        self.path, self.q = buffer_path, deque(maxlen=buffer_max)
+        if os.path.exists(self.path):  # sender restarted while offline: reload what was never delivered
+            with open(self.path, encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        self.q.append(json.loads(line))
+                    except ValueError:
+                        pass  # torn last line from a crash
+
+    def _rewrite(self):
+        with open(self.path, "w", encoding="utf-8") as f:
+            f.writelines(json.dumps(m) + "\n" for m in self.q)
+
+    def send(self, msg):
+        """Queue msg and flush oldest-first. Returns transport used for the newest send, or None
+        (msg stays buffered). shortcut: file rewrite on partial drain; fine at demo rates."""
+        self.q.append(msg)
+        n0, via = len(self.q), None
+        for _ in range(DRAIN_PER_TICK):
+            if not self.q or not (v := self._send_one(self.q[0])):
+                break
+            via = v
+            self.q.popleft()
+        sent = n0 - len(self.q)
+        if not self.q:
+            if os.path.exists(self.path):
+                os.remove(self.path)
+        elif sent or len(self.q) == self.q.maxlen or not os.path.exists(self.path):
+            self._rewrite()
+        else:
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(msg) + "\n")
+        return via
 
     def _connect_kafka(self):
         from kafka import KafkaProducer
@@ -82,8 +122,8 @@ class Transport:
         with urllib.request.urlopen(req, timeout=5) as r:
             return json.load(r)
 
-    def send(self, msg):
-        """Returns transport name used, or None if it failed (caller drops the message; backoff applies)."""
+    def _send_one(self, msg):
+        """Returns transport name used, or None if it failed (backoff applies)."""
         if time.time() < self.retry_at:
             return None
         try:
@@ -188,7 +228,7 @@ def main():
                     print(f"{s.entity}/{s.metric} DROPOUT begins ({s.silent_until - now:.0f}s)", flush=True)
                 continue
             via = tr.send(msg)
-            print(f"{datetime.now():%H:%M:%S} {s.entity:16} {s.metric:19} {msg['value']:>9} {tag:7} {via or 'NOT SENT'}", flush=True)
+            print(f"{datetime.now():%H:%M:%S} {s.entity:16} {s.metric:19} {msg['value']:>9} {tag:7} {via or 'BUFFERED'} buffer={len(tr.q)}", flush=True)
         time.sleep(a.rate)
 
 

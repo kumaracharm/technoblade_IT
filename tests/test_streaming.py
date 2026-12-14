@@ -124,3 +124,43 @@ def test_garbage_rejected_and_critical_fault_opens_one_incident(db_session):
         event_service.ingest_event(db_session, TelemetryEventCreate(entity_id="METER-FEEDER-F1", metric_name="voltage_v", value=340.0))
     assert db_session.query(IncidentModel).filter_by(title="Sensor fault: METER-FEEDER-F1 voltage_v", root_entity_id="FEEDER-LABS-F1").count() == 1
     live.reset()
+
+
+def test_live_feed_keeps_latest_by_timestamp_when_backfilled():
+    from backend.streaming import live
+    live.reset()
+    t = datetime.utcnow()
+    mk = lambda v, dt: TelemetryEventCreate(entity_id="METER-FEEDER-F1", metric_name="voltage_v", value=v, timestamp=t + timedelta(seconds=dt))
+    live.record(mk(410.0, 0))
+    live.record(mk(399.0, -60))  # backfilled older reading arrives later
+    assert live.overlay({"voltage_v": 415.0})["voltage_v"] == 410.0
+    live.reset()
+
+
+def test_sender_buffers_when_server_down_and_backfills_in_order(tmp_path, monkeypatch):
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "sensors"))
+    import simulator
+    path = tmp_path / "buffer.jsonl"
+    up = {"ok": False}
+    sent = []
+
+    def fake(self, msg):
+        if not up["ok"]:
+            return None
+        sent.append(msg["n"])
+        return "http"
+    monkeypatch.setattr(simulator.Transport, "_send_one", fake)
+    tr = simulator.Transport(None, "http://x", str(path), buffer_max=5)
+    for n in range(3):
+        assert tr.send({"n": n}) is None
+    assert len(tr.q) == 3 and len(path.read_text().splitlines()) == 3
+    tr2 = simulator.Transport(None, "http://x", str(path), buffer_max=5)  # sender restart keeps them
+    assert [m["n"] for m in tr2.q] == [0, 1, 2]
+    up["ok"] = True
+    assert tr2.send({"n": 3}) == "http"
+    assert sent == [0, 1, 2, 3] and not path.exists()
+    up["ok"] = False
+    for n in range(10, 17):  # bounded: oldest dropped
+        tr2.send({"n": n})
+    assert [m["n"] for m in tr2.q] == [12, 13, 14, 15, 16]

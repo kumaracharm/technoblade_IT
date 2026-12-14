@@ -14,8 +14,12 @@ _latest: dict = {}  # metric_name -> {"value", "entity_id", "at"}
 
 
 def record(event, now: Optional[datetime] = None):
+    ts = event.timestamp.replace(tzinfo=None) if getattr(event, "timestamp", None) else None
     with _lock:
-        _latest[event.metric_name] = {"value": event.value, "entity_id": event.entity_id, "at": now or datetime.utcnow()}
+        old = _latest.get(event.metric_name)
+        if old and ts and old.get("ts") and ts < old["ts"]:
+            return  # backfilled reading older than what we show: never overwrite the latest
+        _latest[event.metric_name] = {"value": event.value, "entity_id": event.entity_id, "at": now or datetime.utcnow(), "ts": ts}
 
 
 def reset():

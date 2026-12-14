@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from simulator import SENSORS  # noqa: E402  (module defines data only, no side effects)
+from simulator import BUFFER_PATH, SENSORS  # noqa: E402  (module defines data only, no side effects)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIM_PATH = os.path.join(HERE, "simulator.py")
@@ -78,6 +78,15 @@ def _pump(proc):
             del _sender["lines"][:-200]
 
 
+def _buffered():
+    """Readings waiting on disk for the server to come back (sender backfills them in order)."""
+    try:
+        with open(BUFFER_PATH, encoding="utf-8") as f:
+            return sum(1 for _ in f)
+    except OSError:
+        return 0
+
+
 def sender_state():
     with _sender_lock:
         proc = _sender["proc"]
@@ -88,6 +97,7 @@ def sender_state():
             "started_at": _sender["started"] if alive else None,
             "rate": _sender["rate"],
             "lines": list(_sender["lines"][-14:]),
+            "buffered": _buffered(),
         }
 
 
