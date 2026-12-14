@@ -1,4 +1,13 @@
 export type LayerId = 'all' | 'ground' | 'floor1' | 'floor2' | 'roof';
+export type RenderMode = 'realistic' | 'blueprint';
+
+export interface MapVisibility {
+  power: boolean;
+  data: boolean;
+  hvac: boolean;
+  labels: boolean;
+  site: boolean;
+}
 
 export interface RoomSpec {
   id: string;
@@ -25,7 +34,7 @@ export interface ConduitPoint {
 
 export interface ConduitLine {
   id: string;
-  type: 'POWER' | 'DATA';
+  type: 'POWER' | 'DATA' | 'HVAC';
   sourceRoomId: string;
   targetRoomId: string;
   points: [number, number, number][];

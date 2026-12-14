@@ -23,9 +23,9 @@ export const LAYERS: LayerInfo[] = [
     id: 'floor2',
     planeNumber: 'PLANE 03',
     title: 'Research & Advanced Labs',
-    subtitle: 'VLSI Nanotech, Robotics, HV Power Lab & Seminar Hall',
+    subtitle: 'VLSI Nanotech, Robotics, AIML Lab, HV Power Lab & Seminar Hall',
     elevationY: 7.6,
-    roomCount: 4,
+    roomCount: 5,
     accentCode: 'LABS-03'
   },
   {
@@ -236,6 +236,22 @@ export const ROOMS: RoomSpec[] = [
     dimensions: { width: 12.5, depth: 7.2, height: 3.2 },
     position: [8, 1.6, -4.6],
     equipment: ['Curved Auditorium Seating (150)', 'Presenter Stage & Lectern', 'Audio Line-Array & Lighting Truss', 'Control Booth Console']
+  },
+  {
+    id: 'AIML-205',
+    name: 'AI & Machine Learning Research Lab',
+    code: 'AIML-205',
+    layerId: 'floor2',
+    department: 'Department of Artificial Intelligence & ML',
+    capacity: '24 Researchers / GPU Compute Pod',
+    powerBusConnection: 'Riser Shaft B -> Clean High-Density Panel AI-2C',
+    networkNode: '25 Gbps InfiniBand & Fiber Drop F2-AIML',
+    standardLoadKW: 62,
+    criticality: 'HIGH',
+    description: 'Dedicated artificial intelligence and deep-learning research lab featuring multi-GPU training racks, dual-display ML workstations, edge-AI testbed, and live model telemetry wall.',
+    dimensions: { width: 6.8, depth: 7.2, height: 3.2 },
+    position: [10.5, 1.6, 4.6],
+    equipment: ['DGX Multi-GPU Compute Rack', 'ML Dual-Monitor Workstations (x4)', 'Model Telemetry Display Wall', 'Edge-AI & Vision Testbench']
   },
 
   // --- ROOF: ADMIN & NETWORK BACKBONE ---
@@ -472,6 +488,19 @@ export const CONDUITS: ConduitLine[] = [
       [8.0, 7.6, -4.6]
     ]
   },
+  // Branch to Floor 2: AIML-205
+  {
+    id: 'PWR-BRANCH-AIML205',
+    type: 'POWER',
+    sourceRoomId: 'UPS-01',
+    targetRoomId: 'AIML-205',
+    voltage: '415V Clean GPU Rack Feed',
+    points: [
+      [4.5, 7.6, 0.0],
+      [10.5, 7.6, 0.0],
+      [10.5, 7.6, 4.6]
+    ]
+  },
   // Branch to Roof: ADM-301
   {
     id: 'PWR-BRANCH-ADM301',
@@ -581,6 +610,57 @@ export const CONDUITS: ConduitLine[] = [
       [5.0, 11.4, -0.5],
       [0.0, 11.4, -0.5],
       [0.0, 11.4, 4.5]
+    ]
+  },
+
+  // HVAC CHILLED WATER RISERS (from Rooftop Chiller Plant to Datacenter & Labs)
+  {
+    id: 'HVAC-MAIN-RISER',
+    type: 'HVAC',
+    sourceRoomId: 'RF-303',
+    targetRoomId: 'SRV-01',
+    points: [
+      [-10.5, 11.8, -2.5],
+      [-5.2, 11.8, -2.5],
+      [-5.2, 11.4, 0.5],
+      [-5.2, 7.6, 0.5],
+      [-5.2, 3.8, 0.5],
+      [-5.2, 0.6, 0.5],
+      [9.5, 0.6, 0.5],
+      [9.5, 0.6, -4.5]
+    ]
+  },
+  {
+    id: 'HVAC-VLSI-LOOP',
+    type: 'HVAC',
+    sourceRoomId: 'RF-303',
+    targetRoomId: 'VLSI-201',
+    points: [
+      [-5.2, 7.6, 0.5],
+      [-9.5, 7.6, 0.5],
+      [-9.5, 7.6, 4.6]
+    ]
+  },
+  {
+    id: 'HVAC-SEM-LOOP',
+    type: 'HVAC',
+    sourceRoomId: 'RF-303',
+    targetRoomId: 'SEM-204',
+    points: [
+      [-5.2, 7.6, 0.5],
+      [8.0, 7.6, 0.5],
+      [8.0, 7.6, -4.6]
+    ]
+  },
+  {
+    id: 'HVAC-NOC-LOOP',
+    type: 'HVAC',
+    sourceRoomId: 'RF-303',
+    targetRoomId: 'CTR-302',
+    points: [
+      [-5.2, 11.4, 0.5],
+      [8.0, 11.4, 0.5],
+      [8.0, 11.4, -2.5]
     ]
   }
 ];

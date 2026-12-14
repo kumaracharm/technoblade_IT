@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
-import { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import { RoomSpec } from '../types/blueprint';
 import { LAYERS } from '../data/campusData';
@@ -18,16 +17,14 @@ export const CameraController: React.FC<CameraControllerProps> = ({
   selectedLayerId,
   explodedDistance,
   resetTrigger,
-  viewPreset
+  viewPreset,
 }) => {
   const { camera, controls } = useThree() as any;
 
-  // Desired target and camera position vectors
-  const targetCameraPos = useRef(new THREE.Vector3(28, 24, 32));
-  const targetLookAt = useRef(new THREE.Vector3(0, 5, 0));
+  const targetCameraPos = useRef(new THREE.Vector3(32, 23, 36));
+  const targetLookAt = useRef(new THREE.Vector3(1, 4.5, 0));
   const isTransitioning = useRef(true);
 
-  // Helper to get floor exploded elevation
   const getFloorElevation = (layerId: string) => {
     switch (layerId) {
       case 'ground':
@@ -43,40 +40,78 @@ export const CameraController: React.FC<CameraControllerProps> = ({
     }
   };
 
-  // React to viewPreset changes
+  // Cancel programmatic lerp immediately if user drags/zooms manually
   useEffect(() => {
+    if (!controls?.addEventListener) return;
+    const handleStart = () => {
+      isTransitioning.current = false;
+    };
+    controls.addEventListener('start', handleStart);
+    return () => {
+      controls.removeEventListener('start', handleStart);
+    };
+  }, [controls]);
+
+  useEffect(() => {
+    if (selectedRoom) return;
     isTransitioning.current = true;
+
+    if (selectedLayerId !== 'all') {
+      const layer = LAYERS.find((l) => l.id === selectedLayerId);
+      const floorY = layer ? getFloorElevation(layer.id) : 0;
+      const centerY = floorY + 1.8;
+
+      switch (viewPreset) {
+        case 'top':
+          targetCameraPos.current.set(0, floorY + 32, 0.01);
+          targetLookAt.current.set(0, centerY, 0);
+          break;
+        case 'front':
+          targetCameraPos.current.set(0, centerY + 1.5, 32);
+          targetLookAt.current.set(0, centerY, 0);
+          break;
+        case 'side':
+          targetCameraPos.current.set(-36, centerY + 1.5, 0);
+          targetLookAt.current.set(0, centerY, 0);
+          break;
+        case 'iso':
+        default:
+          targetCameraPos.current.set(25, floorY + 14, 27);
+          targetLookAt.current.set(0, centerY, 0);
+          break;
+      }
+      return;
+    }
+
     switch (viewPreset) {
       case 'top':
-        targetCameraPos.current.set(0, 42, 0.01);
+        targetCameraPos.current.set(0, 48, 0.01);
         targetLookAt.current.set(0, 5, 0);
         break;
       case 'front':
-        targetCameraPos.current.set(0, 9, 38);
-        targetLookAt.current.set(0, 6, 0);
+        targetCameraPos.current.set(0, 10, 42);
+        targetLookAt.current.set(0, 5.5, 0);
         break;
       case 'side':
-        targetCameraPos.current.set(-40, 9, 0);
-        targetLookAt.current.set(0, 6, 0);
+        targetCameraPos.current.set(-44, 10, 0);
+        targetLookAt.current.set(0, 5.5, 0);
         break;
       case 'iso':
       default:
-        targetCameraPos.current.set(28, 24, 32);
-        targetLookAt.current.set(0, 5, 0);
+        targetCameraPos.current.set(32, 23 + explodedDistance * 2, 36);
+        targetLookAt.current.set(1, 4.5 + explodedDistance * 1.5, 0);
         break;
     }
-  }, [viewPreset]);
+  }, [viewPreset, selectedLayerId, selectedRoom, explodedDistance]);
 
-  // React to resetTrigger
   useEffect(() => {
     if (resetTrigger > 0) {
       isTransitioning.current = true;
-      targetCameraPos.current.set(28, 24, 32);
-      targetLookAt.current.set(0, 5, 0);
+      targetCameraPos.current.set(32, 23, 36);
+      targetLookAt.current.set(1, 4.5, 0);
     }
   }, [resetTrigger]);
 
-  // React to Room Selection (smooth drill-down zoom)
   useEffect(() => {
     if (selectedRoom) {
       isTransitioning.current = true;
@@ -88,46 +123,25 @@ export const CameraController: React.FC<CameraControllerProps> = ({
       );
 
       targetLookAt.current.copy(roomWorldCenter);
-
-      // Position camera at a close architectural 45-degree angle
       targetCameraPos.current.set(
-        roomWorldCenter.x + 9,
-        roomWorldCenter.y + 7.5,
-        roomWorldCenter.z + 10
+        roomWorldCenter.x + 6.5,
+        roomWorldCenter.y + 5.2,
+        roomWorldCenter.z + 9.5
       );
     }
   }, [selectedRoom, explodedDistance]);
 
-  // React to Layer Selection (when no specific room is selected)
-  useEffect(() => {
-    if (!selectedRoom && selectedLayerId !== 'all') {
-      isTransitioning.current = true;
-      const layer = LAYERS.find(l => l.id === selectedLayerId);
-      if (layer) {
-        const floorY = getFloorElevation(layer.id);
-        targetLookAt.current.set(0, floorY + 1.8, 0);
-        targetCameraPos.current.set(22, floorY + 12, 24);
-      }
-    } else if (!selectedRoom && selectedLayerId === 'all') {
-      isTransitioning.current = true;
-      targetLookAt.current.set(0, 5 + explodedDistance * 1.5, 0);
-      targetCameraPos.current.set(30, 24 + explodedDistance * 2, 34);
-    }
-  }, [selectedLayerId, selectedRoom, explodedDistance]);
-
-  // Smooth lerping in useFrame loop
-  useFrame(() => {
+  useFrame((_, delta) => {
     if (!isTransitioning.current) return;
 
-    // Smooth step
-    camera.position.lerp(targetCameraPos.current, 0.06);
+    const alpha = 1 - Math.exp(-7.5 * Math.min(delta, 0.1));
+    camera.position.lerp(targetCameraPos.current, alpha);
 
     if (controls && controls.target) {
-      controls.target.lerp(targetLookAt.current, 0.06);
+      controls.target.lerp(targetLookAt.current, alpha);
       controls.update();
     }
 
-    // Stop transitioning when close enough
     if (
       camera.position.distanceTo(targetCameraPos.current) < 0.1 &&
       (controls && controls.target ? controls.target.distanceTo(targetLookAt.current) < 0.1 : true)
@@ -136,9 +150,5 @@ export const CameraController: React.FC<CameraControllerProps> = ({
     }
   });
 
-  return (
-    // Note: OrbitControls will be imported from @react-three/drei in App.tsx
-    // or passed via primitive
-    null
-  );
+  return null;
 };
