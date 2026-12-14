@@ -100,3 +100,7 @@ We only claim what the demo actually runs. Anything simulated during the demo is
 ## Team
 
 Technoblade Institution of Technology hackathon team.
+
+**Contributors**
+
+- Sandesh
