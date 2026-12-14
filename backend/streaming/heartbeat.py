@@ -1,11 +1,19 @@
 """
 Sensor heartbeat: tracks last_seen per source entity. A sensor silent for
 SENSOR_STALE_SECONDS goes UNKNOWN (never 0, never UNAVAILABLE) with ONE
-"Sensor offline" incident; when data resumes the previous status is restored.
+"Sensor offline" incident for that offline episode; when data resumes the
+previous status is restored.
+
+Every offline episode raises its own incident, so Stop, Start, Stop again raises
+a new one: an incident from an earlier episode that is still open does not block
+it. If incident creation fails, nothing changes for that sensor, so the next
+tick retries; a sensor is never left UNKNOWN with no incident.
+
 State is in-memory (shortcut: lost on restart, sensors re-register on next event).
 """
 import logging
 import threading
+import uuid
 from datetime import datetime, timedelta
 from typing import Dict, Optional
 from backend.config import settings
@@ -36,10 +44,27 @@ def open_incident(db, entity_id, title, description, source_type, priority):
         return None
 
 
+def raise_offline_incident(db, entity_id, description, source_type):
+    """One incident per offline episode. Called once per episode by the heartbeat.
+
+    An older "Sensor offline" incident for the same entity may still be open; that
+    must not block this episode's incident, so this does not use open_incident's
+    still-open check. The unique source_id keeps each episode separate.
+    """
+    from backend.schemas.incident import IncidentCreate
+    from backend.services.incident_service import incident_service
+    return incident_service.create_incident(db, IncidentCreate(
+        title=f"Sensor offline: {entity_id}", description=description,
+        root_entity_id=entity_id, source_type=source_type, priority=CriticalityLevel.MEDIUM,
+        source_id=f"HB-{entity_id}-{uuid.uuid4().hex[:8]}"[:64],
+    ))
+
+
 class SensorHeartbeat:
     def __init__(self):
         self._lock = threading.Lock()
-        self._seen: Dict[str, dict] = {}  # id -> {last_seen, source_type, prev_status (set while offline)}
+        # id -> {last_seen, source_type, prev_status (set while offline), restore_to}
+        self._seen: Dict[str, dict] = {}
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
@@ -65,9 +90,9 @@ class SensorHeartbeat:
         now = now or datetime.utcnow()
         with self._lock:
             first = event.entity_id not in self._seen
-            st = self._seen.setdefault(event.entity_id, {"prev_status": None})
+            st = self._seen.setdefault(event.entity_id, {"prev_status": None, "restore_to": None})
             st["last_seen"], st["source_type"] = now, event.source_type
-            prev, st["prev_status"] = st["prev_status"], None
+            prev, st["prev_status"], st["restore_to"] = st["prev_status"], None, None
         # first event since a restart: an UNKNOWN left in the DB from before has no saved status
         if first and not prev:
             prev = OperationalStatus.OPERATIONAL.value
@@ -91,15 +116,24 @@ class SensorHeartbeat:
             ent = db.query(EntityModel).filter_by(entity_id=eid).first()
             if not ent:
                 continue
-            prev = ent.operational_status
+            with self._lock:
+                restore_to = self._seen[eid].get("restore_to") or ent.operational_status
+            if restore_to == OperationalStatus.UNKNOWN.value:  # already grey from an earlier episode
+                restore_to = OperationalStatus.OPERATIONAL.value
+            try:
+                raise_offline_incident(db, eid,
+                                       f"No telemetry from {eid} for over {settings.SENSOR_STALE_SECONDS}s. "
+                                       f"Status set to UNKNOWN (was {restore_to}); readings are not assumed to be zero.",
+                                       src)
+            except Exception:
+                db.rollback()
+                logger.exception("Could not raise 'Sensor offline' incident for %s; retrying next tick", eid)
+                continue
             self._set_status(db, ent, OperationalStatus.UNKNOWN.value)
             with self._lock:
-                self._seen[eid]["prev_status"] = prev
-            open_incident(db, eid, f"Sensor offline: {eid}",
-                          f"No telemetry from {eid} for over {settings.SENSOR_STALE_SECONDS}s. "
-                          f"Status set to UNKNOWN (was {prev}); readings are not assumed to be zero.",
-                          src, CriticalityLevel.MEDIUM)
-            logger.warning("Sensor %s offline -> UNKNOWN (was %s)", eid, prev)
+                self._seen[eid]["prev_status"] = restore_to
+                self._seen[eid]["restore_to"] = restore_to
+            logger.warning("Sensor %s offline -> UNKNOWN (was %s)", eid, restore_to)
             done.append(eid)
         return done
 

@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TwinCraft sensor sender</title>
+<style>
+  :root {
+    --bg:#0d1014; --card:#161b22; --line:#242c36; --text:#e6edf3; --dim:#8b949e;
+    --ok:#3fb950; --warn:#d29922; --bad:#f85149; --live:#58a6ff; --accent:#1f6feb;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui,"Segoe UI",Arial,sans-serif; }
+  header { display:flex; gap:18px; align-items:center; flex-wrap:wrap;
+           padding:14px 20px; border-bottom:1px solid var(--line); }
+  h1 { font-size:16px; margin:0; }
+  h1 span { color:var(--dim); font-weight:400; }
+  .meta { color:var(--dim); font-size:12px; font-family:ui-monospace,Consolas,monospace; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--bad); display:inline-block; margin-right:5px; }
+  .dot.on { background:var(--ok); }
+  .controls { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  .btn { font:inherit; font-weight:600; padding:7px 14px; border-radius:8px; cursor:pointer;
+         border:1px solid var(--line); background:#21262d; color:var(--text); }
+  .btn:hover:not(:disabled) { background:#2b333d; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn.primary:hover:not(:disabled) { background:#2b7cf0; }
+  .btn.danger { background:#3a1d20; border-color:#6e2a30; color:#ffb4ab; }
+  .btn.danger:hover:not(:disabled) { background:#4a2226; }
+  .btn:disabled { opacity:.4; cursor:not-allowed; }
+  main { padding:16px 20px 28px; display:grid; gap:16px; max-width:1200px; }
+  .cards { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:11px 14px; }
+  .card .k { color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.08em; }
+  .card .v { font-size:24px; font-family:ui-monospace,Consolas,monospace; margin-top:3px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .panel h2 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim);
+              margin:0; padding:10px 14px; border-bottom:1px solid var(--line); font-weight:600; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th, td { text-align:left; padding:7px 14px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; font-weight:600; }
+  tr:last-child td { border-bottom:none; }
+  td.num { font-family:ui-monospace,Consolas,monospace; }
+  .tag { font-size:11px; padding:1px 7px; border-radius:999px; border:1px solid currentColor; }
+  .OK { color:var(--ok); } .FAULT { color:var(--bad); } .GARBAGE { color:var(--warn); }
+  .SILENT, .NODATA { color:var(--dim); } .UNKNOWN { color:var(--warn); }
+  .feed { max-height:340px; overflow:auto; }
+  .log { margin:0; padding:10px 14px; max-height:200px; overflow:auto; font:12px/1.6 ui-monospace,Consolas,monospace;
+         color:#b7c0ca; white-space:pre-wrap; }
+  .note { color:var(--dim); font-size:12px; margin:0; }
+  .error { color:var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>TwinCraft <span>&middot; sensor sender</span></h1>
+  <span class="meta"><span class="dot" id="dot"></span><span id="state">connecting&hellip;</span></span>
+  <span class="meta" id="api"></span>
+  <span class="meta" id="updated"></span>
+  <span class="controls">
+    <span class="meta" id="sender">sender: unknown</span>
+    <button class="btn primary" id="btn-start" disabled>Start Streaming</button>
+    <button class="btn danger" id="btn-stop" disabled>Stop Streaming</button>
+  </span>
+</header>
+
+<main>
+  <div class="cards">
+    <div class="card"><div class="k">readings / 60 s</div><div class="v" id="c-rate">&ndash;</div></div>
+    <div class="card"><div class="k">sensors ok</div><div class="v OK" id="c-ok">&ndash;</div></div>
+    <div class="card"><div class="k">faults</div><div class="v FAULT" id="c-fault">&ndash;</div></div>
+    <div class="card"><div class="k">silent</div><div class="v SILENT" id="c-silent">&ndash;</div></div>
+    <div class="card"><div class="k">offline incidents</div><div class="v GARBAGE" id="c-inc">&ndash;</div></div>
+    <div class="card"><div class="k">twin nodes UNKNOWN</div><div class="v UNKNOWN" id="c-unknown">&ndash;</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>What the sender is sending</h2>
+    <table>
+      <thead>
+        <tr><th>sensor</th><th>metric</th><th>value</th><th>unit</th>
+            <th>quality</th><th>age</th><th>status</th><th>twin node</th></tr>
+      </thead>
+      <tbody id="rows"><tr><td colspan="8" class="note">loading&hellip;</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <h2>Sender console</h2>
+    <pre class="log" id="log">not started yet</pre>
+  </div>
+
+  <div class="panel">
+    <h2>Latest readings</h2>
+    <div class="feed">
+      <table>
+        <thead><tr><th>time (utc)</th><th>entity</th><th>metric</th><th>value</th><th>tag</th></tr></thead>
+        <tbody id="feed"><tr><td colspan="5" class="note">loading&hellip;</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Sensor offline incidents</h2>
+    <table>
+      <thead><tr><th>time (utc)</th><th>entity</th><th>status</th></tr></thead>
+      <tbody id="incidents"><tr><td colspan="3" class="note">none</td></tr></tbody>
+    </table>
+  </div>
+
+  <p class="note">
+    Start and Stop control only the sender started by this page.
+    The sender marks every reading SYNTHETIC. After Stop, the server sets quiet sensors to
+    UNKNOWN and raises one "Sensor offline" incident each; Start clears them when data returns.
+  </p>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const fix = (v) => (v === null || v === undefined) ? '&ndash;'
+    : (Math.abs(v) >= 1000 || Number.isInteger(v)) ? Number(v).toFixed(0) : Number(v).toFixed(2);
+  const cls = (s) => String(s).replace(' ', '');
+
+  function render(d) {
+    $('api').textContent = d.api || '';
+    $('c-rate').textContent = d.counts.recent_60;
+    $('c-ok').textContent = d.counts.ok;
+    $('c-fault').textContent = d.counts.fault;
+    $('c-silent').textContent = d.counts.silent;
+    $('c-inc').textContent = d.counts.offline_incidents;
+    $('c-unknown').textContent = d.unknown_nodes.length;
+
+    const s = d.sender;
+    $('btn-start').disabled = s.running;
+    $('btn-stop').disabled = !s.running;
+    $('sender').textContent = s.running
+      ? `streaming · pid ${s.pid} · since ${s.started_at}`
+      : 'sender: stopped';
+    $('sender').className = 'meta ' + (s.running ? 'OK' : 'SILENT');
+    $('log').textContent = s.lines.length ? s.lines.join('\n') : 'not started yet';
+    $('log').scrollTop = $('log').scrollHeight;
+
+    $('rows').innerHTML = d.sensors.map((x) => `
+      <tr>
+        <td>${esc(x.entity)}</td>
+        <td>${esc(x.metric)}</td>
+        <td class="num">${fix(x.value)}</td>
+        <td>${esc(x.unit)}</td>
+        <td class="num">${x.quality === null ? '&ndash;' : Number(x.quality).toFixed(1)}</td>
+        <td class="num">${x.age === null ? '&ndash;' : x.age.toFixed(1) + ' s'}</td>
+        <td><span class="tag ${cls(x.status)}">${esc(x.status)}</span></td>
+        <td class="${cls(x.entity_status)}">${esc(x.entity_status)}</td>
+      </tr>`).join('');
+
+    $('feed').innerHTML = d.feed.map((f) => `
+      <tr>
+        <td class="num">${esc(f.time)}</td>
+        <td>${esc(f.entity)}</td>
+        <td>${esc(f.metric)}</td>
+        <td class="num">${fix(f.value)}</td>
+        <td class="tag ${cls(f.tag)}">${esc(f.tag)}</td>
+      </tr>`).join('');
+
+    $('incidents').innerHTML = d.offline.length
+      ? d.offline.map((i) => `
+        <tr><td class="num">${esc(i.time)}</td><td>${esc(i.entity)}</td>
+        <td><span class="tag FAULT">${esc(i.status)}</span></td></tr>`).join('')
+      : '<tr><td colspan="3" class="note">none</td></tr>';
+  }
+
+  async function control(action) {
+    $('btn-start').disabled = true;
+    $('btn-stop').disabled = true;
+    $('sender').textContent = action === 'start' ? 'starting…' : 'stopping…';
+    try {
+      const res = await fetch('/control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      const d = await res.json();
+      if (!d.ok) $('updated').innerHTML = '<span class="error">' + esc(d.error || '') + '</span>';
+    } catch (err) {
+      $('updated').innerHTML = '<span class="error">control failed</span>';
+    }
+    tick();
+  }
+
+  $('btn-start').onclick = () => control('start');
+  $('btn-stop').onclick = () => control('stop');
+
+  async function tick() {
+    let d;
+    try {
+      d = await (await fetch('/data', { cache: 'no-store' })).json();
+    } catch (err) {
+      $('dot').classList.remove('on');
+      $('state').textContent = 'dashboard stopped';
+      return;
+    }
+    if (!d.ok) {
+      $('dot').classList.remove('on');
+      $('state').textContent = 'server not reachable';
+      $('updated').innerHTML = '<span class="error">' + esc(d.error || '') + '</span>';
+      return;
+    }
+    $('dot').classList.add('on');
+    $('state').textContent = 'reading';
+    $('updated').textContent = 'updated ' + d.fetched_at;
+    render(d);
+  }
+
+  tick();
+  setInterval(tick, 2000);
+</script>
+</body>
+</html>

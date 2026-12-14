@@ -69,6 +69,37 @@ def test_unknown_left_from_before_restart_recovers_on_data(db_session):
     assert ent.operational_status == OperationalStatus.OPERATIONAL.value
 
 
+def test_second_offline_episode_raises_second_incident(db_session):
+    """Stop, Start, Stop again: the second silence must raise its own incident."""
+    eid = _eid(db_session)
+    late = datetime.utcnow() + timedelta(seconds=settings.SENSOR_STALE_SECONDS + 5)
+    _ingest(db_session, eid)
+    assert heartbeat.check(db_session, now=late) == [eid]
+    _ingest(db_session, eid)  # data resumes
+    assert heartbeat.check(db_session, now=late + timedelta(seconds=60)) == [eid]
+    assert db_session.query(IncidentModel).filter_by(title=f"Sensor offline: {eid}").count() == 2
+
+
+def test_failed_incident_is_retried_next_tick(db_session, monkeypatch):
+    """If the incident write fails, keep the sensor untouched and retry next tick."""
+    from backend.services.incident_service import incident_service
+    eid = _eid(db_session)
+    late = datetime.utcnow() + timedelta(seconds=settings.SENSOR_STALE_SECONDS + 5)
+    _ingest(db_session, eid)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("database is busy")
+
+    monkeypatch.setattr(incident_service, "create_incident", boom)
+    assert heartbeat.check(db_session, now=late) == []
+    ent = db_session.query(EntityModel).filter_by(entity_id=eid).one()
+    assert ent.operational_status == OperationalStatus.OPERATIONAL.value  # no UNKNOWN without an incident
+
+    monkeypatch.undo()
+    assert heartbeat.check(db_session, now=late + timedelta(seconds=5)) == [eid]
+    assert db_session.query(IncidentModel).filter_by(title=f"Sensor offline: {eid}").count() == 1
+
+
 def test_dashboard_feed_shows_real_values_and_offline_label():
     from backend.streaming import live
     live.reset()
