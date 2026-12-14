@@ -167,6 +167,10 @@ class IncidentService:
         if not incident:
             raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found.")
 
+        if incident.status not in (IncidentStatus.REPORTED.value, IncidentStatus.VALIDATING.value,
+                                   IncidentStatus.CONFIRMED.value, IncidentStatus.ANALYZING.value):
+            raise HTTPException(status_code=409, detail=f"Incident {incident_id} is {incident.status}; only REPORTED incidents can be analyzed.")
+
         # Ensure valid transition to ANALYZING if currently REPORTED or VALIDATING
         if incident.status in (IncidentStatus.REPORTED.value, IncidentStatus.VALIDATING.value):
             incident.status = IncidentStatus.CONFIRMED.value
@@ -175,11 +179,13 @@ class IncidentService:
         if incident.status == IncidentStatus.CONFIRMED.value:
             self.transition_status(db, incident_id, IncidentStatus.ANALYZING, user_id, "Specialist intelligence engines executing.")
 
+        offline = incident.title.startswith("Sensor offline")
         # 1. Detection Analysis (Synthetic or recorded telemetry)
         evt = TelemetryEventCreate(
             event_id=f"EVT-{incident_id}",
             entity_id=incident.root_entity_id,
-            metric_name="voltage_v" if "FEEDER" in incident.root_entity_id or "SUBSTATION" in incident.root_entity_id else "status",
+            # a silent sensor is a data gap, never a 0.0 reading: "status" has no thresholds so it cannot trip E1
+            metric_name="voltage_v" if ("FEEDER" in incident.root_entity_id or "SUBSTATION" in incident.root_entity_id) and not offline else "status",
             value=0.0,
             source_type=ProvenanceSourceType(incident.source_type),
         )
@@ -294,13 +300,13 @@ class IncidentService:
 
         # Update root entity operational state to UNAVAILABLE
         root_op = db.query(OperationalStateModel).filter_by(entity_id=incident.root_entity_id).first()
-        if root_op:
+        if root_op and not offline:  # offline sensor stays UNKNOWN: missing data is not a proven failure
             root_op.current_status = OperationalStatus.UNAVAILABLE.value
             root_op.active_incident_count += 1
             root_op.health_score = max(0.0, root_op.health_score - 50.0)
 
         root_ent = db.query(EntityModel).filter_by(entity_id=incident.root_entity_id).first()
-        if root_ent:
+        if root_ent and not offline:
             root_ent.operational_status = OperationalStatus.UNAVAILABLE.value
 
         db.commit()

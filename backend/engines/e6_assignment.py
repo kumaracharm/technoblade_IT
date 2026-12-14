@@ -114,6 +114,10 @@ class TaskAssignmentEngine:
         required_skills = ["High Voltage", "Circuit Breakers"] if "FEEDER" in entity_type or "POWER" in incident_title.upper() else ["Network", "Switching"]
         candidates = self.rank_candidates(db, department, required_skills)
 
+        if not candidates:  # no one in that department: fall back to any available technician
+            candidates = self.rank_candidates(db, "Facilities & Physical Plant", required_skills)
+            department = f"{department} (no staff; fallback to Facilities & Physical Plant technicians)"
+
         primary = candidates[0] if candidates else None
         backup = candidates[1] if len(candidates) > 1 else None
 

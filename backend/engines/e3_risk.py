@@ -99,14 +99,14 @@ class RiskAndCriticalityEngine:
 
         # 4. RPN Calculation & Normalization
         rpn = round(severity * occurrence * detectability, 1)
-        normalized_score = round(rpn / 10.0, 1)  # 0.1 to 100.0
+        normalized_score = min(100.0, round(rpn / 4.0, 1))  # /4 not /10: sensor-detected (low D) faults would otherwise all read LOW
 
         # Category mapping
         if normalized_score >= 70.0:
             category = CriticalityLevel.MISSION_CRITICAL
-        elif normalized_score >= 45.0:
+        elif normalized_score >= 25.0:
             category = CriticalityLevel.HIGH
-        elif normalized_score >= 20.0:
+        elif normalized_score >= 12.0:
             category = CriticalityLevel.MEDIUM
         else:
             category = CriticalityLevel.LOW
