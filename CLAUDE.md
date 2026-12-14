@@ -7,7 +7,7 @@
 
 ## Team and repo
 - Repo: `https://github.com/kumaracharm/technoblade_IT` (owner kumaracharm). The user is **Sandesh** (GitHub `SandeshSatishhNaik`), with push access only, no admin. Enabling GitHub Pages needs kumaracharm.
-- Ownership: **Sandesh** owns the backend, engines, API, integration and docs. **Frontend teammate** owns `frontend/` dashboards and theme (guide: `docs/FRONTEND_GUIDE.md`). **3D teammate** owns `frontend/src/components/twin3d/` (3D + wire view). Their "3D map" branch was **not on GitHub yet** at the last fetch.
+- Ownership: **Sandesh** owns the backend, engines, API, integration and docs. **Frontend teammate** owns `frontend/` dashboards and theme (guide: `docs/FRONTEND_GUIDE.md`). **3D teammate** owns `frontend/src/components/twin3d/` (3D + wire view). 3D work lives on branch **`3d-map`** (guide: `docs/3D_GUIDE.md`); merge to main by PR.
 - Commits so far show the author "dev" (git identity not set). The user **declined** rewriting history / force-pushing. Ask before any force-push or other risky git operation.
 
 ## Local layout (Windows, D:\UBDT)
