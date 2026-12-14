@@ -53,7 +53,10 @@ class EventService:
         if result.validation_passed:
             live.record(event_in)
         if result.is_anomaly and (result.anomaly_type or "").startswith("CRITICAL"):
-            open_incident(db, event_in.entity_id, f"Sensor fault: {event_in.entity_id} {event_in.metric_name}",
+            # a meter has no graph edges of its own: the fault belongs to what it measures (its parent)
+            ent = db.query(EntityModel).filter_by(entity_id=event_in.entity_id).first()
+            root = ent.parent_entity_id if ent and ent.entity_type in ("POWER_METER", "IOT_SENSOR") and ent.parent_entity_id else event_in.entity_id
+            open_incident(db, root, f"Sensor fault: {event_in.entity_id} {event_in.metric_name}",
                           f"{result.anomaly_type}: {event_in.metric_name}={event_in.value}{event_in.unit}",
                           event_in.source_type, CriticalityLevel.HIGH)
         return result
