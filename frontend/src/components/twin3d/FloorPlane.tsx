@@ -459,7 +459,7 @@ export const FloorPlane: React.FC<FloorPlaneProps> = ({
         const isPowerCut = powerCutRoomIds.has(room.id);
 
         const wallColor = isPowerCut
-          ? '#1e293b'
+          ? '#ff3b2a'
           : room.criticality === 'CRITICAL'
             ? '#0ea5e9'
             : room.criticality === 'HIGH'
