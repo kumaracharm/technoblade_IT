@@ -9,6 +9,7 @@ import { BlockButton } from "@/components/ui/BlockButton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Hearts } from "@/components/ui/Hearts";
 import { XpBar } from "@/components/ui/XpBar";
+import { LiveSensors } from "@/components/ui/LiveSensors";
 import { PixelIcon } from "@/components/ui/PixelIcon";
 import { ToastMessage } from "@/components/ui/Toast";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/StateViews";
@@ -55,8 +56,8 @@ export default function AdminDashboardPage() {
     []
   );
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const [incs, wos, ents] = await Promise.all([
@@ -89,6 +90,8 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     loadAll();
+    const t = setInterval(() => loadAll(true), 5000); // live sensor incidents appear without reload
+    return () => clearInterval(t);
   }, [loadAll]);
 
   const handleAnalyze = async (incidentId: string) => {
@@ -172,7 +175,7 @@ export default function AdminDashboardPage() {
           />
         </div>
 
-        {error && <ErrorState message={error} onRetry={loadAll} />}
+        {error && <ErrorState message={error} onRetry={() => loadAll()} />}
 
         {/* 1. OVERVIEW */}
         {activeTab === "overview" && (
@@ -340,6 +343,8 @@ export default function AdminDashboardPage() {
                 />
               </div>
             </BlockPanel>
+
+            <LiveSensors />
 
             <BlockPanel animate tone="band" className="space-y-3">
               <div className="flex items-center justify-between border-b-2 border-[var(--line)] pb-2">
