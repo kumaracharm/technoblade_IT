@@ -298,6 +298,8 @@ export default function AdminDashboardPage() {
               </BlockPanel>
             </div>
 
+            <LiveSensors />
+
             <BlockPanel animate>
               <h2 className="font-pixel text-[24px] border-b-2 border-[var(--line)] pb-2 mb-3">
                 Last 5 Campus Events
@@ -308,7 +310,7 @@ export default function AdminDashboardPage() {
                 <EmptyState message="No events recorded" />
               ) : (
                 <div className="space-y-2">
-                  {incidents.slice(0, 5).map((inc) => (
+                  {newestFirst(incidents).slice(0, 5).map((inc) => (
                     <div
                       key={inc.incident_id}
                       className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-[var(--band)] border-2 border-[var(--line)]"

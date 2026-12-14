@@ -37,9 +37,11 @@ export function AppShell({
   const [isDark, setIsDark] = useState(true);
   const [showAlerts, setShowAlerts] = useState(false);
   const [fetched, setFetched] = useState<Incident[]>([]);
+  // Open incidents only (closed/rejected ones are history, not alerts), newest first.
   const alerts = newestFirst(incidents ?? fetched)
     .filter((i, n, a) => a.findIndex((x) => x.incident_id === i.incident_id) === n)
-    .slice(0, 8);
+    .filter((a) => !['RESOLVED', 'CLOSED', 'REJECTED', 'VERIFIED', 'CANCELLED', 'DUPLICATE'].includes(String(a.status)))
+    .slice(0, 30);
 
   useEffect(() => {
     const s = AuthService.getSession();
@@ -49,7 +51,13 @@ export function AppShell({
     }
     setSession(s);
 
-    if (!incidents) DigitalTwinApi.getIncidents().then(setFetched).catch(() => {});
+    if (!incidents) {
+      // Pages that don't pass incidents still get live alerts: poll every 5s.
+      const load = () => DigitalTwinApi.getIncidents().then(setFetched).catch(() => {});
+      load();
+      const t = setInterval(load, 5000);
+      return () => clearInterval(t);
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
@@ -71,7 +79,7 @@ export function AppShell({
     router.replace("/");
   };
 
-  const unreadCount = alerts.filter((a) => !['RESOLVED', 'CLOSED', 'REJECTED', 'VERIFIED'].includes(String(a.status))).length;
+  const unreadCount = alerts.length;
 
   return (
     <div className="min-h-screen flex flex-col bg-pixel-grid text-[var(--ink)]">

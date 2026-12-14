@@ -26,5 +26,13 @@ export function resolveRoomEntity(root: string, entities: CampusEntity[]): strin
     id = entities.find((e) => e.entity_id === id)?.parent_entity_id;
   }
   const child = entities.find((e) => e.parent_entity_id === root && onMap(e.entity_id));
-  return child ? child.entity_id : null;
+  if (child) return child.entity_id;
+  // Floor closets, building or campus-wide faults have no room of their own: show the floor's
+  // feeder room, else the substation, so a click always lands somewhere.
+  const FLOOR_FALLBACK: Record<string, string> = { "FLOOR-G": "PANEL-ENG-MAIN", "FLOOR-1": "FEEDER-LABS-F1", "FLOOR-2": "FEEDER-CR-F2" };
+  for (let id2: string | null | undefined = root, n = 0; id2 && n < 10; n++) {
+    if (FLOOR_FALLBACK[id2]) return FLOOR_FALLBACK[id2];
+    id2 = entities.find((e) => e.entity_id === id2)?.parent_entity_id;
+  }
+  return ROOMS.some((r) => r.backendEntityId === "SUBSTATION-01") ? "SUBSTATION-01" : null;
 }
