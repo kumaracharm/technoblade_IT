@@ -17,6 +17,7 @@ interface FloorPlaneProps {
   onHoverRoom?: (room: RoomSpec | null) => void;
   yElevation: number;
   powerCutRoomIds: Set<string>;
+  roomColors?: Record<string, string>;
 }
 
 const StairFlight: React.FC<{
@@ -111,6 +112,7 @@ export const FloorPlane: React.FC<FloorPlaneProps> = ({
   onHoverRoom,
   yElevation,
   powerCutRoomIds,
+  roomColors,
 }) => {
   const { renderMode, showLabels } = useSceneTheme();
   const isBlueprint = renderMode === 'blueprint';
@@ -458,13 +460,14 @@ export const FloorPlane: React.FC<FloorPlaneProps> = ({
         const isRoomDimmed = (Boolean(selectedRoomId) && !isSelected) || isFloorDimmed;
         const isPowerCut = powerCutRoomIds.has(room.id);
 
-        const wallColor = isPowerCut
+        const wallColor = roomColors?.[room.id]
+          ?? (isPowerCut
           ? '#1e293b'
           : room.criticality === 'CRITICAL'
             ? '#0ea5e9'
             : room.criticality === 'HIGH'
               ? '#38bdf8'
-              : '#94a3b8';
+              : '#94a3b8');
 
         return (
           <group key={room.id} position={room.position}>

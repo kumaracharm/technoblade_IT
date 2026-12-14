@@ -24,6 +24,7 @@ export interface RoomSpec {
   dimensions: { width: number; depth: number; height: number };
   position: [number, number, number]; // x, y, z relative to floor center
   equipment: string[];
+  backendEntityId?: string;
 }
 
 export interface ConduitPoint {

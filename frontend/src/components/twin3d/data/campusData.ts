@@ -55,7 +55,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'Central campus power intake stepping down 11,000V utility grid to 415V 3-phase building distribution with automated SF6 circuit breakers.',
     dimensions: { width: 11, depth: 7.5, height: 3.4 },
     position: [-9.5, 1.7, -4.5],
-    equipment: ['Transformer T-01 (750kVA)', 'Transformer T-02 (750kVA)', '11kV SF6 Breakers', 'Bus Duct Riser A-01']
+    equipment: ['Transformer T-01 (750kVA)', 'Transformer T-02 (750kVA)', '11kV SF6 Breakers', 'Bus Duct Riser A-01'],
+    backendEntityId: 'SUBSTATION-01'
   },
   {
     id: 'UPS-01',
@@ -71,7 +72,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'Dual-conversion online UPS facility with lithium-ion modular rack batteries providing seamless ride-through for computing and research labs.',
     dimensions: { width: 6.5, depth: 7.5, height: 3.4 },
     position: [0.5, 1.7, -4.5],
-    equipment: ['APC Symmetra 160kVA', 'Eaton 80kVA Mod', 'LiFePO4 Rack Banks (6x)', 'Fire Suppression FM-200']
+    equipment: ['APC Symmetra 160kVA', 'Eaton 80kVA Mod', 'LiFePO4 Rack Banks (6x)', 'Fire Suppression FM-200'],
+    backendEntityId: 'UPS-LAB-02'
   },
   {
     id: 'SRV-01',
@@ -87,7 +89,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'Tier-III design server vault housing campus ERP, HPC cluster, dark fiber termination, and virtualization storage clusters.',
     dimensions: { width: 8.5, depth: 7.5, height: 3.4 },
     position: [9.5, 1.7, -4.5],
-    equipment: ['Spine/Leaf Fabric Racks (8x)', 'HPC Compute Cluster', 'NetApp SAN Storage', 'In-Row Precision Chiller']
+    equipment: ['Spine/Leaf Fabric Racks (8x)', 'HPC Compute Cluster', 'NetApp SAN Storage', 'In-Row Precision Chiller'],
+    backendEntityId: 'ROOM-MDF'
   },
   {
     id: 'BUS-01',
@@ -103,7 +106,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'Dedicated covered transit bay equipped with automated RFID fleet dispatch and four 60kW DC fast charging stations.',
     dimensions: { width: 28, depth: 7.5, height: 3.4 },
     position: [0, 1.7, 4.5],
-    equipment: ['DC Fast Charger 60kW (x4)', 'RFID Gate Sensor', 'Emergency Isolator Pedestal', 'Bus Shelter Canopy']
+    equipment: ['DC Fast Charger 60kW (x4)', 'RFID Gate Sensor', 'Emergency Isolator Pedestal', 'Bus Shelter Canopy'],
+    backendEntityId: 'GEN-500KVA'
   },
 
   // --- FLOOR 1: ACADEMIC WING ---
@@ -121,7 +125,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'Standard tiered smart classroom with laser projection, acoustic paneling, and integrated motorized lectern.',
     dimensions: { width: 9.5, depth: 7.2, height: 3.2 },
     position: [-9.5, 1.6, 4.6],
-    equipment: ['Tiered Student Desks (18 units)', 'Instructor Smart Podium', 'Dual Laser Projector', 'HVAC Air Diffuser']
+    equipment: ['Tiered Student Desks (18 units)', 'Instructor Smart Podium', 'Dual Laser Projector', 'HVAC Air Diffuser'],
+    backendEntityId: 'CR-201'
   },
   {
     id: 'CR-102',
@@ -137,7 +142,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'Acoustically isolated lecture room optimized for physics demonstrations and structural mechanics simulation instruction.',
     dimensions: { width: 9.5, depth: 7.2, height: 3.2 },
     position: [1.5, 1.6, 4.6],
-    equipment: ['Tiered Student Desks (18 units)', 'Demonstration Bench', 'Ultra-Short Throw Display', 'Acoustic Ceiling Grid']
+    equipment: ['Tiered Student Desks (18 units)', 'Demonstration Bench', 'Ultra-Short Throw Display', 'Acoustic Ceiling Grid'],
+    backendEntityId: 'CR-202'
   },
   {
     id: 'CR-103',
@@ -153,7 +159,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'Interactive computational classroom featuring dual-monitor desks, under-floor cable raceways, and dedicated power strips.',
     dimensions: { width: 9.5, depth: 7.2, height: 3.2 },
     position: [-9.5, 1.6, -4.6],
-    equipment: ['Dual-Desk Modules (16 units)', 'Instructor Console', 'Under-floor Cable Trays', 'Gigabit Wall Ports']
+    equipment: ['Dual-Desk Modules (16 units)', 'Instructor Console', 'Under-floor Cable Trays', 'Gigabit Wall Ports'],
+    backendEntityId: 'LAB-03-COMP'
   },
   {
     id: 'CR-104',
@@ -169,7 +176,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'Configurable digital classroom designed for digital signal processing, microcontrollers, and embedded system lectures.',
     dimensions: { width: 9.5, depth: 7.2, height: 3.2 },
     position: [1.5, 1.6, -4.6],
-    equipment: ['Modular Bench Desks (16 units)', 'Digital Whiteboard 86"', 'Instructor Station', 'Surge Suppressor Isolators']
+    equipment: ['Modular Bench Desks (16 units)', 'Digital Whiteboard 86"', 'Instructor Station', 'Surge Suppressor Isolators'],
+    backendEntityId: 'FEEDER-CR-F2'
   },
 
   // --- FLOOR 2: RESEARCH & LABS ---
@@ -187,7 +195,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'High-end semiconductor CAD facility with clean air filtration, anti-static ESD vinyl flooring, and direct fiber connectivity to compute cluster.',
     dimensions: { width: 9.5, depth: 7.2, height: 3.2 },
     position: [-9.5, 1.6, 4.6],
-    equipment: ['Precision CAD Workstations (8 banks)', 'Logic Analyzers & Oscilloscopes', 'ESD Workbench Units', 'Cleanroom Air Filter']
+    equipment: ['Precision CAD Workstations (8 banks)', 'Logic Analyzers & Oscilloscopes', 'ESD Workbench Units', 'Cleanroom Air Filter'],
+    backendEntityId: 'LAB-01-EE'
   },
   {
     id: 'ROB-202',
@@ -203,7 +212,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'Experimental robotics lab equipped with industrial 6-DOF robotic arms, motion-capture optical tracking rigs, and protective perimeter mesh.',
     dimensions: { width: 9.5, depth: 7.2, height: 3.2 },
     position: [1.5, 1.6, 4.6],
-    equipment: ['6-DOF Robotic Arm Cell (x2)', 'Optical MoCap Camera Gantry', 'Electronics Workbenches (x4)', 'Safety Interlock Cage']
+    equipment: ['6-DOF Robotic Arm Cell (x2)', 'Optical MoCap Camera Gantry', 'Electronics Workbenches (x4)', 'Safety Interlock Cage'],
+    backendEntityId: 'LAB-02-ROBOTICS'
   },
   {
     id: 'HV-203',
@@ -219,7 +229,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'Specialized high-voltage testing facility featuring Marx impulse generator, dielectric breakdown oil tester, and grounded Faraday safety enclosure.',
     dimensions: { width: 9.5, depth: 7.2, height: 3.2 },
     position: [-9.5, 1.6, -4.6],
-    equipment: ['Marx 300kV Impulse Generator', 'Faraday Shield Enclosure', 'Transformer Test Rig', 'Discharge Grounding Wand']
+    equipment: ['Marx 300kV Impulse Generator', 'Faraday Shield Enclosure', 'Transformer Test Rig', 'Discharge Grounding Wand'],
+    backendEntityId: 'FEEDER-LABS-F1'
   },
   {
     id: 'SEM-204',
@@ -235,7 +246,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'Tiered executive presentation auditorium featuring multi-array theatrical lighting, line-array speakers, and motorized projection screen.',
     dimensions: { width: 12.5, depth: 7.2, height: 3.2 },
     position: [8, 1.6, -4.6],
-    equipment: ['Curved Auditorium Seating (150)', 'Presenter Stage & Lectern', 'Audio Line-Array & Lighting Truss', 'Control Booth Console']
+    equipment: ['Curved Auditorium Seating (150)', 'Presenter Stage & Lectern', 'Audio Line-Array & Lighting Truss', 'Control Booth Console'],
+    backendEntityId: 'LH-01'
   },
   {
     id: 'AIML-205',
@@ -269,7 +281,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'Executive administration suite, presidential boardroom with teleconference video wall, and secure archival cabinet.',
     dimensions: { width: 11, depth: 7.5, height: 3.2 },
     position: [-8, 1.6, -2.5],
-    equipment: ['Executive Boardroom Table', 'Video Conference Wall Display', "Dean's Desk Suite", 'Secure File Archives']
+    equipment: ['Executive Boardroom Table', 'Video Conference Wall Display', "Dean's Desk Suite", 'Secure File Archives'],
+    backendEntityId: 'PANEL-ENG-MAIN'
   },
   {
     id: 'CTR-302',
@@ -285,7 +298,8 @@ export const ROOMS: RoomSpec[] = [
     description: '24x7 campus mission control room monitoring electrical distribution, HVAC chillers, water telemetry, access security, and campus network health.',
     dimensions: { width: 11, depth: 7.5, height: 3.2 },
     position: [8, 1.6, -2.5],
-    equipment: ['Curved SCADA Video Wall 6x2', 'Operator Consoles (x4)', 'Emergency Fire Interlock Panel', 'Microwave Link Transceiver']
+    equipment: ['Curved SCADA Video Wall 6x2', 'Operator Consoles (x4)', 'Emergency Fire Interlock Panel', 'Microwave Link Transceiver'],
+    backendEntityId: 'ATS-01'
   },
   {
     id: 'RF-303',
@@ -301,7 +315,8 @@ export const ROOMS: RoomSpec[] = [
     description: 'Array of 120 monocrystalline solar panels linked to grid-tied string inverters, flanked by a 12m steel telecom lattice tower.',
     dimensions: { width: 26, depth: 6, height: 2.2 },
     position: [0, 1.1, 4.5],
-    equipment: ['Monocrystalline PV Modules (120x)', 'SMA String Inverters (2x 25kW)', 'Microwave Dish & 5G MIMO Mast', 'Lightning Rod Grid Grounding']
+    equipment: ['Monocrystalline PV Modules (120x)', 'SMA String Inverters (2x 25kW)', 'Microwave Dish & 5G MIMO Mast', 'Lightning Rod Grid Grounding'],
+    backendEntityId: 'SUBSTATION-01'
   }
 ];
 

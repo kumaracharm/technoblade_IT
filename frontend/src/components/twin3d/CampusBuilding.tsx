@@ -10,6 +10,7 @@ interface CampusBuildingProps {
   onSelectRoom: (room: RoomSpec) => void;
   onHoverRoom?: (room: RoomSpec | null) => void;
   powerCutRoomIds: Set<string>;
+  roomColors?: Record<string, string>;
 }
 
 export const CampusBuilding: React.FC<CampusBuildingProps> = ({
@@ -18,7 +19,8 @@ export const CampusBuilding: React.FC<CampusBuildingProps> = ({
   selectedRoom,
   onSelectRoom,
   onHoverRoom,
-  powerCutRoomIds
+  powerCutRoomIds,
+  roomColors
 }) => {
   return (
     <group position={[0, 0, 0]}>
@@ -44,6 +46,7 @@ export const CampusBuilding: React.FC<CampusBuildingProps> = ({
             onHoverRoom={onHoverRoom}
             yElevation={yElevation}
             powerCutRoomIds={powerCutRoomIds}
+            roomColors={roomColors}
           />
         );
       })}

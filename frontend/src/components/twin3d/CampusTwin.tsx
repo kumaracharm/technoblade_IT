@@ -21,6 +21,12 @@ export type EntityStatus =
   | "fixed"
   | "unknown"; // offline sensor: no data, not healthy
 
+const STATUS_COLOR: Record<string, string> = {
+  unknown: "#8a8f98", // sensor offline
+  failed: "#dc2626",
+  affected: "#f59e0b",
+};
+
 export interface CampusTwinProps {
   mode: "3d" | "wire";
   selectedId: string | null;
@@ -54,14 +60,17 @@ export function CampusTwin({
     return ROOMS.find((r) => r.id === selectedId || r.name === selectedId) ?? null;
   }, [selectedId]);
 
-  const powerCutRoomIds = useMemo(() => {
+  // statusById is keyed by backend entity ids; translate to 3D room ids.
+  const { powerCutRoomIds, roomColors } = useMemo(() => {
     const set = new Set<string>();
-    for (const [id, st] of Object.entries(statusById)) {
-      if (st === "failed" || st === "affected") {
-        set.add(id);
-      }
+    const colors: Record<string, string> = {};
+    for (const room of ROOMS) {
+      const st = statusById[room.backendEntityId ?? room.id] ?? statusById[room.id];
+      if (st === "failed" || st === "affected") set.add(room.id);
+      const c = STATUS_COLOR[st as string];
+      if (c) colors[room.id] = c;
     }
-    return set;
+    return { powerCutRoomIds: set, roomColors: colors };
   }, [statusById]);
 
   return (
@@ -139,6 +148,16 @@ export function CampusTwin({
           ))}
         </div>
 
+        {/* Status legend */}
+        <div className="absolute bottom-2 right-2 z-10 flex gap-2 px-2 py-1 font-pixel text-[15px] bg-[#151929]/90 text-[#f1f1ea] border-2 border-[#3d4360]">
+          {[["#8a8f98", "sensor offline"], ["#dc2626", "failed"], ["#f59e0b", "affected"]].map(([c, l]) => (
+            <span key={l} className="flex items-center gap-1">
+              <i className="inline-block w-3 h-3" style={{ background: c }} />
+              {l}
+            </span>
+          ))}
+        </div>
+
         {/* Hovered / Selected Callout */}
         {(hoveredRoom || selectedRoom) && (
           <div className="absolute top-2 right-2 z-10 block-tooltip px-3 py-1.5 font-pixel text-[18px]">
@@ -169,6 +188,7 @@ export function CampusTwin({
             selectedRoom={selectedRoom}
             explodedDistance={explodedDistance}
             powerCutRoomIds={powerCutRoomIds}
+            roomColors={roomColors}
             onSelectRoom={(room) => onSelect(room.id)}
             onHoverRoom={setHoveredRoom}
           />
