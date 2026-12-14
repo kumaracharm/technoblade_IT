@@ -4,9 +4,9 @@ SENSOR_STALE_SECONDS goes UNKNOWN (never 0, never UNAVAILABLE) with ONE
 "Sensor offline" incident for that offline episode; when data resumes the
 previous status is restored.
 
-Every offline episode raises its own incident, so Stop, Start, Stop again raises
-a new one: an incident from an earlier episode that is still open does not block
-it. If incident creation fails, nothing changes for that sensor, so the next
+At most one open "Sensor offline" incident per entity: a flapping sensor does not
+pile them up. When the sensor comes back, an unanalyzed (REPORTED) one is closed
+with a note. If incident creation fails, nothing changes for that sensor, so the next
 tick retries; a sensor is never left UNKNOWN with no incident.
 
 State is in-memory (shortcut: lost on restart, sensors re-register on next event).
@@ -44,17 +44,46 @@ def open_incident(db, entity_id, title, description, source_type, priority):
         return None
 
 
+def close_offline_incidents(db, entity_id, keep_newest=False) -> int:
+    """Close never-analyzed (REPORTED) "Sensor offline" incidents for an entity; keep_newest leaves the latest open."""
+    from backend.models.incident import IncidentModel
+    from backend.schemas.common import IncidentStatus
+    from backend.services.incident_service import incident_service
+    q = db.query(IncidentModel).filter(IncidentModel.root_entity_id == entity_id,
+                                       IncidentModel.title == f"Sensor offline: {entity_id}",
+                                       IncidentModel.status == IncidentStatus.REPORTED.value
+                                       ).order_by(IncidentModel.created_at.desc())
+    rows = q.all()[1 if keep_newest else 0:]
+    for inc in rows:
+        incident_service.transition_status(db, inc.incident_id, IncidentStatus.CLOSED, None,
+                                           "Sensor back online - data gap closed" if not keep_newest
+                                           else "Duplicate sensor-offline report closed")
+    return len(rows)
+
+
+def cleanup_duplicate_offline_incidents(db) -> int:
+    """One-off: keep only the newest unanalyzed "Sensor offline" incident per entity."""
+    from backend.models.incident import IncidentModel
+    ids = {e for (e,) in db.query(IncidentModel.root_entity_id).filter(
+        IncidentModel.title.like("Sensor offline:%"), IncidentModel.status == "REPORTED").distinct()}
+    return sum(close_offline_incidents(db, e, keep_newest=True) for e in ids)
+
+
 def raise_offline_incident(db, entity_id, description, source_type):
     """One incident per offline episode. Called once per episode by the heartbeat.
 
-    An older "Sensor offline" incident for the same entity may still be open; that
-    must not block this episode's incident, so this does not use open_incident's
-    still-open check. The unique source_id keeps each episode separate.
+    Skipped (returns None) if one for this entity is still open (e.g. already
+    analyzed and awaiting a human); the unique source_id keeps episodes separate.
     """
+    from backend.models.incident import IncidentModel
     from backend.schemas.incident import IncidentCreate
     from backend.services.incident_service import incident_service
+    title = f"Sensor offline: {entity_id}"
+    if db.query(IncidentModel).filter(IncidentModel.root_entity_id == entity_id, IncidentModel.title == title,
+                                      IncidentModel.status.notin_(CLOSED)).first():
+        return None
     return incident_service.create_incident(db, IncidentCreate(
-        title=f"Sensor offline: {entity_id}", description=description,
+        title=title, description=description,
         root_entity_id=entity_id, source_type=source_type, priority=CriticalityLevel.MEDIUM,
         source_id=f"HB-{entity_id}-{uuid.uuid4().hex[:8]}"[:64],
     ))
@@ -102,6 +131,11 @@ class SensorHeartbeat:
             if ent and ent.operational_status == OperationalStatus.UNKNOWN.value:
                 self._set_status(db, ent, prev)
                 logger.info("Sensor %s back online, status restored to %s", event.entity_id, prev)
+            try:
+                close_offline_incidents(db, event.entity_id)
+            except Exception:
+                db.rollback()
+                logger.exception("could not close offline incidents for %s", event.entity_id)
 
     def check(self, db, now: Optional[datetime] = None) -> list:
         """Marks stale sensors UNKNOWN + one incident each. Returns newly-offline ids."""

@@ -16,6 +16,51 @@ from backend.schemas.engines import (
 )
 
 
+# Fault-specific recovery wording, keyed by fault_kind().
+_KINDS = {
+    "electrical": dict(
+        title="Direct Infrastructure Electrical Isolation & Reset",
+        desc="Isolate tripped feeder breaker, verify insulation resistance, and re-energize.",
+        steps=[("ISOLATE_BREAKER", "Perform lockout/tagout (LOTO) on upstream breaker."),
+               ("DIAGNOSTIC_INSULATION_TEST", "Megger test cable insulation to rule out short circuit."),
+               ("RE_ENERGIZE", "Close circuit breaker and verify nominal voltage on telemetry meter.")],
+        alpha="Plan Alpha: Automated Circuit Isolation & Room Reallocation",
+        tech="electrical technician for breaker reset", fix="LOTO_AND_BREAKER_RESET",
+        fix_desc="Electrical technician dispatches to inspect and reset the feeder.",
+        verify="VOLTAGE_TELEMETRY_VERIFICATION", verify_desc="Verify 415V three-phase nominal telemetry on Modbus meter before restoring normal load."),
+    "thermal": dict(
+        title="HVAC / Cooling System Check",
+        desc="Inspect cooling and ventilation, clear airflow obstructions, and confirm temperature returns to range.",
+        steps=[("INSPECT_HVAC_UNIT", "Check the HVAC unit, thermostat and compressor serving the area."),
+               ("CHECK_AIRFLOW", "Clear vents and filters; look for heat sources or failed fans."),
+               ("VERIFY_TEMPERATURE", "Confirm temperature telemetry is back in the normal range.")],
+        alpha="Plan Alpha: Cooling Check & Room Reallocation",
+        tech="HVAC technician for a cooling system check", fix="HVAC_COOLING_CHECK",
+        fix_desc="HVAC technician dispatches to inspect cooling, airflow and thermostat.",
+        verify="TEMPERATURE_TELEMETRY_VERIFICATION", verify_desc="Verify temperature telemetry is back within the normal range before restoring use."),
+    "network": dict(
+        title="Network Switch & Link Check",
+        desc="Inspect the network switch and uplink, restart the port or device, and confirm latency recovers.",
+        steps=[("CHECK_SWITCH_STATUS", "Inspect the switch, port LEDs and uplink for faults."),
+               ("RESTART_NETWORK_DEVICE", "Restart the affected port/switch and reseat or replace the cable."),
+               ("VERIFY_LATENCY", "Confirm latency and packet loss telemetry are back to normal.")],
+        alpha="Plan Alpha: Network Switch Check & Room Reallocation",
+        tech="network technician for a switch check", fix="NETWORK_SWITCH_CHECK",
+        fix_desc="Network technician dispatches to inspect the switch, uplink and cabling.",
+        verify="LATENCY_TELEMETRY_VERIFICATION", verify_desc="Verify network latency telemetry is back to normal before restoring use."),
+}
+
+
+def fault_kind(hint: str = "") -> str:
+    """Classify a fault from incident text: temperature -> thermal, latency/network -> network, else electrical."""
+    h = (hint or "").lower()
+    if any(w in h for w in ("temperature", "temp_", "thermal", "hvac", "cooling")):
+        return "thermal"
+    if any(w in h for w in ("latency", "network", "packet", "switch", "bandwidth")):
+        return "network"
+    return "electrical"
+
+
 class RecoveryOptimizationEngine:
     """
     Constraint-based recovery planner powered by Google OR-Tools CP-SAT.
@@ -26,11 +71,13 @@ class RecoveryOptimizationEngine:
         incident_id: str,
         root_entity_id: str,
         academic_impact: AcademicImpactResult,
+        fault_hint: str = "",
     ) -> RecoveryOptimizationResult:
         """
         Formulates and solves the room reallocation CSP model.
         Also evaluates structural recovery alternatives.
         """
+        k = _KINDS[fault_kind(fault_hint)]
         disrupted = academic_impact.disrupted_activities
         alternatives_map = academic_impact.alternative_rooms_available
 
@@ -38,35 +85,17 @@ class RecoveryOptimizationEngine:
         if not disrupted:
             baseline_alt = RecoveryAlternative(
                 alternative_id=f"ALT-PWR-RESTORE-{incident_id[:8]}",
-                title="Direct Infrastructure Electrical Isolation & Reset",
-                description="Isolate tripped feeder breaker, verify insulation resistance, and re-energize.",
+                title=k["title"],
+                description=k["desc"],
                 recovery_time_minutes=25,
                 estimated_cost_usd=150.0,
                 disruption_penalty=0.0,
                 residual_risk_score=5.0,
                 composite_rank_score=95.0,
                 steps=[
-                    RecoveryStep(
-                        step_number=1,
-                        action="ISOLATE_BREAKER",
-                        target_entity_id=root_entity_id,
-                        description="Perform lockout/tagout (LOTO) on upstream breaker.",
-                        estimated_duration_minutes=5,
-                    ),
-                    RecoveryStep(
-                        step_number=2,
-                        action="DIAGNOSTIC_INSULATION_TEST",
-                        target_entity_id=root_entity_id,
-                        description="Megger test cable insulation to rule out short circuit.",
-                        estimated_duration_minutes=15,
-                    ),
-                    RecoveryStep(
-                        step_number=3,
-                        action="RE_ENERGIZE",
-                        target_entity_id=root_entity_id,
-                        description="Close circuit breaker and verify nominal voltage on telemetry meter.",
-                        estimated_duration_minutes=5,
-                    ),
+                    RecoveryStep(step_number=i, action=act, target_entity_id=root_entity_id,
+                                 description=d, estimated_duration_minutes=m)
+                    for i, ((act, d), m) in enumerate(zip(k["steps"], (5, 15, 5)), 1)
                 ],
                 reallocations={},
                 feasible=True,
@@ -176,9 +205,9 @@ class RecoveryOptimizationEngine:
         # Plan Alpha: Emergency Feeder Repair + Room Reallocation (Recommended)
         plan_alpha = RecoveryAlternative(
             alternative_id=f"ALT-PLAN-ALPHA-{incident_id[:8]}",
-            title="Plan Alpha: Automated Circuit Isolation & Room Reallocation",
+            title=k["alpha"],
             description=(
-                f"Isolate fault on {root_entity_id}, dispatch electrical technician for breaker reset, "
+                f"Isolate fault on {root_entity_id}, dispatch {k['tech']}, "
                 f"and temporarily reassign {len(reallocations)} class(es) to verified spare rooms."
             ),
             recovery_time_minutes=35,
@@ -196,16 +225,16 @@ class RecoveryOptimizationEngine:
                 ),
                 RecoveryStep(
                     step_number=2,
-                    action="LOTO_AND_BREAKER_RESET",
+                    action=k["fix"],
                     target_entity_id=root_entity_id,
-                    description="Electrical technician dispatches to Riser Shaft 1B to inspect and reset feeder.",
+                    description=k["fix_desc"],
                     estimated_duration_minutes=25,
                 ),
                 RecoveryStep(
                     step_number=3,
-                    action="VOLTAGE_TELEMETRY_VERIFICATION",
+                    action=k["verify"],
                     target_entity_id=root_entity_id,
-                    description="Verify 415V three-phase nominal telemetry on Modbus meter before restoring normal load.",
+                    description=k["verify_desc"],
                     estimated_duration_minutes=5,
                 ),
             ],

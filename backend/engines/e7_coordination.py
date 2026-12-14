@@ -6,6 +6,7 @@ cohesive, auditable IncidentDecisionPlan with governance gate evaluation.
 from datetime import datetime
 from typing import List, Optional
 from sqlalchemy.orm import Session
+from backend.engines.e5_optimization import fault_kind
 from backend.schemas.common import RoleEnum, CriticalityLevel
 from backend.schemas.engines import (
     IncidentDecisionPlan,
@@ -47,7 +48,9 @@ class DecisionAndCoordinationEngine:
                 RequiredApproval(
                     role_required=RoleEnum.FACILITY_MANAGER,
                     approval_type="PHYSICAL_INFRASTRUCTURE_SIGN_OFF",
-                    reason="High criticality electrical switchgear actuation requires certified facility engineering approval.",
+                    reason={"electrical": "High criticality electrical switchgear actuation requires certified facility engineering approval.",
+                            "thermal": "High criticality HVAC/cooling intervention requires certified facility engineering approval.",
+                            "network": "High criticality network infrastructure intervention requires certified facility engineering approval."}[fault_kind(incident_title)],
                     threshold_triggered=f"Normalized Risk Score {risk.normalized_risk_score} >= 45.0",
                 )
             )

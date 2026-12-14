@@ -83,6 +83,12 @@ class ApprovalRequest(BaseModel):
     plan_id: Optional[str] = None
     decision: ApprovalStatus = ApprovalStatus.APPROVED
     comments: Optional[str] = None
+    notes: Optional[str] = None  # frontend alias for comments
+    selected_alternative_id: Optional[str] = None
+
+    @property
+    def text(self) -> Optional[str]:
+        return self.comments or self.notes
 
 
 class ApprovalRead(BaseModel):

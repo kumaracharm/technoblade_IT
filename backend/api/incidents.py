@@ -233,7 +233,7 @@ def approve_recommendation(
         plan_id=approval_in.plan_id,
         user_id=current_user.user_id,
         user_role=RoleEnum(user_role_str),
-        comments=approval_in.comments,
+        comments=approval_in.text,
     )
 
     client_ip = request.client.host if (request and request.client) else None
@@ -243,7 +243,7 @@ def approve_recommendation(
         user_id=current_user.user_id,
         entity_type="INCIDENT",
         entity_id=incident_id,
-        details=f"Approved by {current_user.role}. Comments: {approval_in.comments}",
+        details=f"Approved by {current_user.role}. Comments: {approval_in.text}",
         ip_address=client_ip,
     )
     return incident
@@ -256,16 +256,17 @@ def reject_recommendation(
     request: Request,
     db: Session = Depends(get_db),
     current_user: UserModel = Depends(
-        require_roles([RoleEnum.PRINCIPAL, RoleEnum.HOD, RoleEnum.FACILITY_MANAGER, RoleEnum.IT_ADMIN])
+        require_roles([RoleEnum.SUPER_ADMIN, RoleEnum.HOD_ACADEMIC, RoleEnum.FACILITY_MANAGER])
     ),
 ):
-    """Reject proposed recovery plan."""
+    """Reject proposed recovery plan (only while it awaits sign-off). Body: {comments|notes}."""
+    user_role_str = str(getattr(current_user.role, "value", current_user.role)).upper()
     incident = incident_service.reject_recommendation(
         db=db,
         incident_id=incident_id,
         user_id=current_user.user_id,
         user_role=RoleEnum(user_role_str),
-        comments=approval_in.comments,
+        comments=approval_in.text,
     )
 
     client_ip = request.client.host if (request and request.client) else None
@@ -275,7 +276,7 @@ def reject_recommendation(
         user_id=current_user.user_id,
         entity_type="INCIDENT",
         entity_id=incident_id,
-        details=f"Rejected by {current_user.role}. Reason: {approval_in.comments}",
+        details=f"Rejected by {current_user.role}. Reason: {approval_in.text}",
         ip_address=client_ip,
     )
     return incident
@@ -323,15 +324,21 @@ def advance_workflow_step(
     step_in: WorkflowStepUpdate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: UserModel = Depends(get_current_user),
+    current_user: UserModel = Depends(
+        require_roles([RoleEnum.SUPER_ADMIN, RoleEnum.HOD_ACADEMIC, RoleEnum.FACILITY_MANAGER])
+    ),
 ):
     """
     Records role-specific workflow milestones (HOD Academic Review, Faculty Task Coordination).
-    Persists updates directly into incident metadata and the immutable audit trail.
+    Persists updates into incident metadata and the audit trail; a REPORTED incident moves
+    to VALIDATING (HOD_REVIEW) and VALIDATING to CONFIRMED (FACULTY_COORDINATION) via the
+    legal state machine. Later states are left alone.
     """
     incident = db.query(IncidentModel).filter_by(incident_id=incident_id).first()
     if not incident:
         raise HTTPException(status_code=404, detail="Incident not found.")
+    if step_in.step not in ("HOD_REVIEW", "FACULTY_COORDINATION"):
+        raise HTTPException(status_code=422, detail="step must be HOD_REVIEW or FACULTY_COORDINATION.")
 
     meta = dict(incident.metadata_json or {})
     if step_in.step == "HOD_REVIEW":
@@ -342,8 +349,8 @@ def advance_workflow_step(
             "escalated_to_facility": True,
             "timestamp": str(datetime.utcnow()),
         }
-        incident.status = "TRIAGED"
-    elif step_in.step == "FACULTY_COORDINATION":
+        advance = (IncidentStatus.REPORTED, IncidentStatus.VALIDATING)
+    else:
         meta["faculty_coordination"] = {
             "faculty_id": current_user.user_id,
             "acknowledged": step_in.acknowledged if step_in.acknowledged is not None else True,
@@ -351,10 +358,12 @@ def advance_workflow_step(
             "clearance_requested": step_in.clearance_requested if step_in.clearance_requested is not None else True,
             "timestamp": str(datetime.utcnow()),
         }
-        incident.status = "INVESTIGATING"
+        advance = (IncidentStatus.VALIDATING, IncidentStatus.CONFIRMED)
 
     incident.metadata_json = meta
     db.commit()
+    if incident.status == advance[0].value:
+        incident_service.transition_status(db, incident_id, advance[1], current_user.user_id, f"Workflow step {step_in.step}")
     db.refresh(incident)
 
     client_ip = request.client.host if (request and request.client) else None

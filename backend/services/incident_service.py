@@ -48,7 +48,7 @@ from backend.graph.repository import graph_repository
 
 # Valid State Machine Transitions
 VALID_TRANSITIONS: Dict[IncidentStatus, List[IncidentStatus]] = {
-    IncidentStatus.REPORTED: [IncidentStatus.VALIDATING, IncidentStatus.REJECTED, IncidentStatus.DUPLICATE],
+    IncidentStatus.REPORTED: [IncidentStatus.VALIDATING, IncidentStatus.REJECTED, IncidentStatus.DUPLICATE, IncidentStatus.CLOSED],
     IncidentStatus.VALIDATING: [IncidentStatus.CONFIRMED, IncidentStatus.REJECTED, IncidentStatus.DUPLICATE],
     IncidentStatus.CONFIRMED: [IncidentStatus.ANALYZING, IncidentStatus.AWAITING_APPROVAL, IncidentStatus.ASSIGNED, IncidentStatus.REJECTED],
     IncidentStatus.ANALYZING: [IncidentStatus.RECOMMENDATION_READY, IncidentStatus.AWAITING_APPROVAL, IncidentStatus.CONFIRMED],
@@ -62,6 +62,20 @@ VALID_TRANSITIONS: Dict[IncidentStatus, List[IncidentStatus]] = {
     IncidentStatus.REJECTED: [],
     IncidentStatus.DUPLICATE: [],
 }
+
+
+# Legal work-order transitions (same-status updates are allowed for notes/hours only).
+WO_TRANSITIONS: Dict[WorkOrderStatus, List[WorkOrderStatus]] = {
+    WorkOrderStatus.CREATED: [WorkOrderStatus.ASSIGNED, WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.CANCELLED],
+    WorkOrderStatus.ASSIGNED: [WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.CANCELLED],
+    WorkOrderStatus.IN_PROGRESS: [WorkOrderStatus.COMPLETED, WorkOrderStatus.PENDING_PARTS, WorkOrderStatus.CANCELLED],
+    WorkOrderStatus.PENDING_PARTS: [WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.CANCELLED],
+    WorkOrderStatus.COMPLETED: [WorkOrderStatus.VERIFIED, WorkOrderStatus.IN_PROGRESS],
+    WorkOrderStatus.VERIFIED: [],
+    WorkOrderStatus.CANCELLED: [],
+}
+# Only admins may set these; technicians do the field work states.
+WO_ADMIN_ONLY = (WorkOrderStatus.CANCELLED, WorkOrderStatus.VERIFIED)
 
 
 class IncidentService:
@@ -169,7 +183,7 @@ class IncidentService:
 
         if incident.status not in (IncidentStatus.REPORTED.value, IncidentStatus.VALIDATING.value,
                                    IncidentStatus.CONFIRMED.value, IncidentStatus.ANALYZING.value):
-            raise HTTPException(status_code=409, detail=f"Incident {incident_id} is {incident.status}; only REPORTED incidents can be analyzed.")
+            raise HTTPException(status_code=409, detail=f"Incident {incident_id} is {incident.status}; only REPORTED, VALIDATING, CONFIRMED or ANALYZING incidents can be analyzed.")
 
         # Ensure valid transition to ANALYZING if currently REPORTED or VALIDATING
         if incident.status in (IncidentStatus.REPORTED.value, IncidentStatus.VALIDATING.value):
@@ -206,7 +220,7 @@ class IncidentService:
         academic = academic_engine.assess_academic_impact(incident_id, impact)
 
         # 5. Recovery Optimization (Google OR-Tools CP-SAT)
-        recovery = recovery_engine.solve_recovery_plan(incident_id, incident.root_entity_id, academic)
+        recovery = recovery_engine.solve_recovery_plan(incident_id, incident.root_entity_id, academic, f"{incident.title} {incident.description}")
 
         # 6. Task & Responsibility Assignment
         root_node = graph_repository.get_node(incident.root_entity_id) or {}
@@ -338,8 +352,10 @@ class IncidentService:
             status=ApprovalStatus.PENDING.value,
         ).all()
 
-        # SUPER_ADMIN / PRINCIPAL sign every pending requirement in one click; other roles only their own.
-        matching = [a for a in approvals if a.required_role == user_role.value or user_role in [RoleEnum.PRINCIPAL, RoleEnum.SUPER_ADMIN]]
+        # SUPER_ADMIN (master admin) and FACILITY_MANAGER (the operations admin who dispatches the work)
+        # sign every pending requirement; HOD_ACADEMIC only signs the academic one.
+        signs_all = user_role in (RoleEnum.SUPER_ADMIN, RoleEnum.FACILITY_MANAGER)
+        matching = [a for a in approvals if signs_all or a.required_role == user_role.value]
         if not matching and approvals:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -348,7 +364,7 @@ class IncidentService:
         for m in matching:
             m.status = ApprovalStatus.APPROVED.value
             m.approved_by_user_id = user_id
-            m.comments = comments
+            m.comments = comments or m.comments
             m.timestamp = datetime.utcnow()
         db.commit()
 
@@ -394,16 +410,17 @@ class IncidentService:
         incident = db.query(IncidentModel).filter_by(incident_id=incident_id).first()
         if not incident:
             raise HTTPException(status_code=404, detail="Incident not found.")
+        if incident.status not in (IncidentStatus.AWAITING_APPROVAL.value, IncidentStatus.RECOMMENDATION_READY.value):
+            raise HTTPException(status_code=409, detail=f"Incident {incident_id} is {incident.status}; only plans awaiting sign-off can be rejected.")
 
-        # Mark all pending approvals as rejected
-        approvals = db.query(ApprovalModel).filter_by(incident_id=incident_id).all()
-        for a in approvals:
+        for a in db.query(ApprovalModel).filter_by(incident_id=incident_id, status=ApprovalStatus.PENDING.value).all():
             a.status = ApprovalStatus.REJECTED.value
             a.approved_by_user_id = user_id
             a.comments = comments
             a.timestamp = datetime.utcnow()
 
         self.transition_status(db, incident_id, IncidentStatus.REJECTED, user_id, f"Plan rejected by {user_role.value}: {comments}")
+        self._restore_root(db, incident)
         return incident
 
     def create_work_order(
@@ -446,12 +463,18 @@ class IncidentService:
         if not wo:
             raise HTTPException(status_code=404, detail=f"Work order {work_order_id} not found.")
 
-        if wo_update.status is not None:
+        if wo_update.status is not None and wo_update.status.value != wo.status:
+            cur = WorkOrderStatus(wo.status)
+            if wo_update.status not in WO_TRANSITIONS[cur]:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Illegal work order transition {cur.value} -> {wo_update.status.value}. Allowed: {[x.value for x in WO_TRANSITIONS[cur]]}",
+                )
             wo.status = wo_update.status.value
             # When work order moves to IN_PROGRESS, move incident to IN_PROGRESS
             if wo_update.status == WorkOrderStatus.IN_PROGRESS:
                 inc = db.query(IncidentModel).filter_by(incident_id=wo.incident_id).first()
-                if inc and inc.status == IncidentStatus.ASSIGNED.value:
+                if inc and inc.status in (IncidentStatus.ASSIGNED.value, IncidentStatus.VERIFICATION.value):
                     self.transition_status(db, wo.incident_id, IncidentStatus.IN_PROGRESS, user_id, "Technician commenced work on site.")
             # When completed, transition incident to VERIFICATION
             elif wo_update.status == WorkOrderStatus.COMPLETED:
@@ -470,6 +493,20 @@ class IncidentService:
         db.commit()
         db.refresh(wo)
         return wo
+
+    @staticmethod
+    def _restore_root(db: Session, incident: IncidentModel) -> None:
+        """Analysis marks the root UNAVAILABLE; closing or rejecting the incident puts it back."""
+        root_op = db.query(OperationalStateModel).filter_by(entity_id=incident.root_entity_id).first()
+        if root_op:
+            root_op.current_status = OperationalStatus.OPERATIONAL.value
+            root_op.health_score = 100.0
+            root_op.active_incident_count = max(0, root_op.active_incident_count - 1)
+        root_ent = db.query(EntityModel).filter_by(entity_id=incident.root_entity_id).first()
+        if root_ent:
+            root_ent.operational_status = OperationalStatus.OPERATIONAL.value
+        db.commit()
+        graph_repository.build_graph_from_db(db)
 
     def verify_and_resolve(
         self,
@@ -490,20 +527,7 @@ class IncidentService:
         self.transition_status(db, incident_id, IncidentStatus.RESOLVED, user_id, note or "Telemetry verified normal. Incident resolved.")
         self.transition_status(db, incident_id, IncidentStatus.CLOSED, user_id, "Formal incident closure.")
 
-        # Restore Root Entity and Operational State
-        root_op = db.query(OperationalStateModel).filter_by(entity_id=incident.root_entity_id).first()
-        if root_op:
-            root_op.current_status = OperationalStatus.OPERATIONAL.value
-            root_op.health_score = 100.0
-            root_op.active_incident_count = max(0, root_op.active_incident_count - 1)
-
-        root_ent = db.query(EntityModel).filter_by(entity_id=incident.root_entity_id).first()
-        if root_ent:
-            root_ent.operational_status = OperationalStatus.OPERATIONAL.value
-
-        db.commit()
-        # Rebuild graph to reflect restored operational status
-        graph_repository.build_graph_from_db(db)
+        self._restore_root(db, incident)
 
         return incident
 

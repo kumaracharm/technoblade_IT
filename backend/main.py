@@ -51,6 +51,10 @@ async def lifespan(app: FastAPI):
         from backend.api.demo import broadcaster
         broadcaster.ensure_producer()
         logger.info("Global synthetic telemetry broadcaster initialized.")
+        from backend.streaming.heartbeat import cleanup_duplicate_offline_incidents
+        n = cleanup_duplicate_offline_incidents(db)
+        if n:
+            logger.info("Closed %d duplicate 'Sensor offline' incidents.", n)
     finally:
         db.close()
 
