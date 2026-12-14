@@ -46,7 +46,7 @@ If you change the IP (new network), `docker rm -f kafka` and rerun with the new 
 $env:KAFKA_BOOTSTRAP = "<ip>:9092"
 python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
 ```
-`--host 0.0.0.0` is required, otherwise other machines can't reach it. Frontend (hardcodes `127.0.0.1:8000` today, see the frontend guide; it only works from other machines once that is switched to `<ip>`):
+`--host 0.0.0.0` is required, otherwise other machines can't reach it. Frontend (finds the API on the same host as the page, so `http://<ip>:3001` uses `<ip>:8000` automatically; override with `NEXT_PUBLIC_API_URL` at build time if needed):
 ```powershell
 cd frontend; npx pnpm@10 exec next start -p 3001 -H 0.0.0.0
 ```

@@ -1,5 +1,6 @@
 "use client";
 
+import { API_BASE } from "@/services/config";
 import React, { useState, useEffect } from "react";
 import {
   ShieldAlert,
@@ -153,7 +154,7 @@ export function CommandWorkspace({
 
     const connectSse = () => {
       try {
-        es = new EventSource("http://127.0.0.1:8000/api/v1/demo/stream");
+        es = new EventSource(`${API_BASE}/demo/stream`);
         es.onopen = () => { if (isMounted) setIsSseLive(true); };
         es.onmessage = (event) => {
           if (!isMounted) return;

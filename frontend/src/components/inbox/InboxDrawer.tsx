@@ -1,5 +1,6 @@
 "use client";
 
+import { API_BASE } from "@/services/config";
 import React, { useState, useEffect } from "react";
 import {
   Inbox,
@@ -49,12 +50,12 @@ export function InboxDrawer({ isOpen, onClose, onSelectEntity }: InboxDrawerProp
 
   const API_KEY_HEADER = "X-OMNIS-API-KEY";
   const API_KEY_VALUE = "omnis_pwa_secret_key_2026";
-  const ENDPOINT_URL = "http://localhost:8000/api/v1/inbox/dispatch";
+  const ENDPOINT_URL = `${API_BASE}/inbox/dispatch`;
 
   const fetchAlerts = async () => {
     try {
       setIsLoading(true);
-      const res = await fetch("http://localhost:8000/api/v1/inbox/messages");
+      const res = await fetch(`${API_BASE}/inbox/messages`);
       if (res.ok) {
         const data = await res.json();
         setAlerts(data.alerts || []);
@@ -76,7 +77,7 @@ export function InboxDrawer({ isOpen, onClose, onSelectEntity }: InboxDrawerProp
   const handleAcknowledge = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
-      const res = await fetch(`http://localhost:8000/api/v1/inbox/messages/${id}/acknowledge`, {
+      const res = await fetch(`${API_BASE}/inbox/messages/${id}/acknowledge`, {
         method: "PATCH",
       });
       if (res.ok) {
@@ -96,7 +97,7 @@ export function InboxDrawer({ isOpen, onClose, onSelectEntity }: InboxDrawerProp
     setTimeout(() => setCopiedKey(false), 2000);
   };
 
-  const curlSnippet = `curl -X POST "http://localhost:8000/api/v1/inbox/dispatch" \\
+  const curlSnippet = `curl -X POST "${API_BASE}/inbox/dispatch" \\
   -H "Content-Type: application/json" \\
   -H "X-OMNIS-API-KEY: omnis_pwa_secret_key_2026" \\
   -d '{

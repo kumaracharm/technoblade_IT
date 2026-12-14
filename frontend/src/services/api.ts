@@ -15,7 +15,7 @@ import {
 } from "@/types/digital-twin";
 import { AuthService } from "./auth";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1";
+import { API_BASE } from "./config";
 
 export function getAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
