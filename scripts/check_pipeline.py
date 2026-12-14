@@ -59,7 +59,7 @@ def s2():
                 f"({b.get('validation_error')}); 415V anomaly={c['is_anomaly']}")
 def s3():
     time.sleep(1)
-    inc = [i for i in call("GET", "/incidents?root_entity_id=METER-FEEDER-F1&limit=100")
+    inc = [i for i in call("GET", "/incidents?root_entity_id=FEEDER-LABS-F1&limit=100")
            if i["title"] == "Sensor fault: METER-FEEDER-F1 voltage_v"]
     new = [i for i in inc if datetime.fromisoformat(i["created_at"]).replace(tzinfo=timezone.utc) >= started]
     # open_incident() dedupes against any still-open incident with the same title, so an older one is OK
@@ -68,7 +68,7 @@ def s3():
         return False, "no open 'Sensor fault: METER-FEEDER-F1 voltage_v' incident after critical POST"
     i = (new or open_)[0]
     # analyze needs a REPORTED incident (state machine); pick one, preferring a fault on this entity
-    rep = [x for x in call("GET", "/incidents?root_entity_id=METER-FEEDER-F1&status=REPORTED&limit=100")]
+    rep = [x for x in call("GET", "/incidents?root_entity_id=FEEDER-LABS-F1&status=REPORTED&limit=100")]
     rep.sort(key=lambda x: not x["title"].startswith("Sensor fault"))
     if rep: state["inc"] = rep[0]["incident_id"]
     return True, (f"{'NEW' if new else 'existing open (deduped)'} {i['incident_id']} status={i['status']} "
@@ -93,7 +93,7 @@ def s5():
     mine = [w for w in wos if w.get("incident_id") == i]
     return bool(mine), f"recs={len(recs) if hasattr(recs,'__len__') else recs} work_orders {n_before}->{len(wos)}, for incident={len(mine)}"
 def s6():
-    d = call("GET", "/campus/entities/METER-FEEDER-F1/dependencies")
+    d = call("GET", "/campus/entities/FEEDER-LABS-F1/dependencies")
     n = len(d) if isinstance(d, list) else sum(len(v) for v in d.values() if isinstance(v, list))
     return n > 0, f"{n} dependency entries"
 def s7():
