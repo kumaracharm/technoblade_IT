@@ -200,7 +200,7 @@ export function CampusCanvas3D({
 
     const connectSse = () => {
       try {
-        eventSource = new EventSource("http://127.0.0.1:8000/api/v1/demo/stream");
+        eventSource = new EventSource(`${process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000"}/api/v1/demo/stream`);
         eventSource.onopen = () => {
           if (isMounted) setIsSseConnected(true);
         };

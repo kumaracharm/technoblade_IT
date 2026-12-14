@@ -14,8 +14,7 @@ import {
   CampusOverview,
 } from "@/types/digital-twin";
 import { AuthService } from "./auth";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1";
+import { API_BASE } from "./config";
 
 export function getAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
@@ -40,6 +39,46 @@ const DEFAULT_HEADERS = new Proxy({} as Record<string, string>, {
 });
 
 export class DigitalTwinApi {
+  static async getWorkOrders(): Promise<WorkOrder[]> {
+    try {
+      const res = await fetch(`${API_BASE}/work-orders`, {
+        headers: DEFAULT_HEADERS,
+        cache: "no-store",
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data) ? data : data.work_orders || [];
+    } catch {
+      return [];
+    }
+  }
+
+  static async updateWorkOrderStatus(
+    workOrderId: string,
+    status: string,
+    notes?: string
+  ): Promise<boolean> {
+    const res = await fetch(`${API_BASE}/work-orders/${workOrderId}`, {
+      method: "PATCH",
+      headers: DEFAULT_HEADERS,
+      body: JSON.stringify({ status, notes }),
+    });
+    return res.ok;
+  }
+
+  static async getInboxMessages(): Promise<any[]> {
+    try {
+      const res = await fetch(`${API_BASE}/inbox/messages`, {
+        headers: DEFAULT_HEADERS,
+        cache: "no-store",
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data) ? data : data.messages || [];
+    } catch {
+      return [];
+    }
+  }
   /**
    * Fetch all campus entities with operational state
    */

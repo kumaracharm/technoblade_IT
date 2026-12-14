@@ -120,7 +120,8 @@ export const DEMO_ACCOUNTS: DemoAccountMeta[] = [
   },
 ];
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1";
+import { API_BASE } from "./config";
+
 const STORAGE_KEY = "omnis_auth_session";
 const COOKIE_KEY = "omnis_auth_token";
 
@@ -137,6 +138,11 @@ if (typeof window !== "undefined" && "BroadcastChannel" in window) {
 const localListeners = new Set<(session: AuthSession | null) => void>();
 
 export class AuthService {
+  static saveExternalSession(session: AuthSession): void {
+    if (typeof window !== "undefined") {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    }
+  }
   /**
    * Retrieves active session from localStorage or cross-port cookie.
    */
