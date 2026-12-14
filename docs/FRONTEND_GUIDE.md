@@ -61,7 +61,7 @@ python -m uvicorn backend.main:app --port 8000   # from the repo root
 
 ## 3. API URL (done)
 
-**Already fixed by Sandesh.** All API calls use `API_BASE` from `src/services/config.ts`. It defaults to the host that served the page on port 8000 (so other laptops on the LAN work), and `NEXT_PUBLIC_API_URL` overrides it. Always import `API_BASE`; never type `http://127.0.0.1:8000` again.
+**Already fixed by Sandesh.** All API calls use `API_BASE` from `src/services/config.ts`. Order: `?api=<url>` in the page URL (saved in the browser, so the portal can run on another laptop), then `NEXT_PUBLIC_API_URL`, then the host that served the page on port 8000 (so other laptops on the LAN work). Always import `API_BASE`; never type `http://127.0.0.1:8000` again.
 
 ---
 

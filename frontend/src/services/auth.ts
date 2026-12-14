@@ -125,6 +125,11 @@ import { API_BASE } from "./config";
 const STORAGE_KEY = "omnis_auth_session";
 const COOKIE_KEY = "omnis_auth_token";
 
+// A backend token is a JWT (header.payload.signature). Old offline demo tokens are not.
+function isBackendToken(token?: string): boolean {
+  return !!token && token.split(".").length === 3;
+}
+
 let authBroadcast: BroadcastChannel | null = null;
 if (typeof window !== "undefined" && "BroadcastChannel" in window) {
   try {
@@ -153,7 +158,7 @@ export class AuthService {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const session: AuthSession = JSON.parse(raw);
-        if (session.expiresAt && Date.now() < session.expiresAt) {
+        if (session.expiresAt && Date.now() < session.expiresAt && isBackendToken(session.token)) {
           return session;
         } else {
           this.logout();
@@ -168,7 +173,7 @@ export class AuthService {
         return acc;
       }, {} as Record<string, string>);
 
-      if (cookies[COOKIE_KEY] && cookies["omnis_auth_user"]) {
+      if (isBackendToken(cookies[COOKIE_KEY]) && cookies["omnis_auth_user"]) {
         const user: AuthUser = JSON.parse(cookies["omnis_auth_user"]);
         const session: AuthSession = {
           token: cookies[COOKIE_KEY],

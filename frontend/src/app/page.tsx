@@ -50,57 +50,40 @@ export default function LoginPage() {
     setIsLoading(true);
     setError(null);
 
-    const userIdMap: Record<DemoRole, string> = {
-      SUPER_ADMIN: "USR-SUPER-ADMIN",
-      FACILITY_MANAGER: "USR-FACILITY-MGR",
-      HOD_ACADEMIC: "USR-HOD-CS",
-      TECHNICIAN: "USR-TECH-01",
-      STUDENT: "USR-STU-01",
-    };
-
     try {
-      const res = await fetch(`${API_BASE}/auth/token`, {
+      // The backend issues the demo token for a role; no password is needed for demo users.
+      const res = await fetch(`${API_BASE}/auth/demo-login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          user_id: userIdMap[selected.role],
-          role: selected.role,
-        }),
+        body: JSON.stringify({ role: selected.role }),
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        AuthService.saveExternalSession({
-          token: data.access_token || data.token || `demo-${selected.role}`,
-          user: {
-            user_id: data.user_id || userIdMap[selected.role],
-            username: selected.username,
-            full_name: selected.fullName,
-            role: selected.role,
-            department: selected.department,
-            permissions: selected.capabilities,
-          },
-          expiresAt: Date.now() + 8 * 60 * 60 * 1000,
-        });
-        router.push(getDashboardRoute(selected.role));
-        return;
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `Auth returned ${res.status}`);
       }
-      throw new Error(`Auth returned ${res.status}`);
-    } catch {
-      // Fallback to local session if backend is offline
+
+      const data = await res.json();
       AuthService.saveExternalSession({
-        token: `offline-demo-${selected.role}`,
+        token: data.access_token,
         user: {
-          user_id: userIdMap[selected.role],
-          username: selected.username,
-          full_name: selected.fullName,
+          user_id: data.user_id,
+          username: data.username || selected.username,
+          full_name: data.full_name || selected.fullName,
           role: selected.role,
-          department: selected.department,
-          permissions: selected.capabilities,
+          department: data.department || selected.department,
+          permissions: data.permissions || selected.capabilities,
         },
         expiresAt: Date.now() + 8 * 60 * 60 * 1000,
       });
       router.push(getDashboardRoute(selected.role));
+    } catch (err: any) {
+      // Never enter with a fake token: it would answer 401 on every data call.
+      setError(
+        err?.message === "Failed to fetch"
+          ? `Server not reachable at ${API_BASE}. Check the server laptop and start it with --host 0.0.0.0.`
+          : err?.message || "Login failed"
+      );
     } finally {
       setIsLoading(false);
     }

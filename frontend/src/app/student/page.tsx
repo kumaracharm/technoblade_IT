@@ -87,15 +87,20 @@ export default function StudentDashboardPage() {
           "Content-Type": "application/json",
           ...(session?.token ? { Authorization: `Bearer ${session.token}` } : {}),
         },
+        // Field names come from the backend schema: root_entity_id + priority.
         body: JSON.stringify({
           title: `${category} issue at ${selectedEntityId || "Campus"}`,
           description: description.trim(),
-          severity: "HIGH",
-          source_entity_id: selectedEntityId || undefined,
-          category: category.toUpperCase(),
+          root_entity_id: selectedEntityId,
+          priority: "HIGH",
+          source_type: "STUDENT_REPORTED",
+          metadata_json: { category: category.toUpperCase(), via: "student-portal" },
         }),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
       setDescription("");
       addToast("Achievement unlocked!", "Report sent to TwinCraft Command.");
       await loadData();

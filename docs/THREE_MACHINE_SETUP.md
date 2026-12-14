@@ -61,22 +61,34 @@ Random faults, dropouts and garbage readings happen by themselves. Demo controls
 The `--api` is only used if Kafka fails. Add `--rate 1` for faster ticks, `--seed 7` for repeatable runs.
 
 ## 5. Dashboard laptop
-Open `http://<ip>:3001` in a browser.
+Open `http://<ip>:3001` in a browser. The page uses the same host for the API (port 8000), so nothing else is needed.
 
-## 6. If Kafka breaks: HTTP fallback
+If the portal runs on the dashboard laptop itself (its own `next start`), it would call its own `localhost:8000`. Point it at the server once:
+```
+http://localhost:3001/?api=http://<ip>:8000
+```
+The address is saved in that browser. `NEXT_PUBLIC_API_URL` still works as a build-time default. Order: `?api=` / saved value, then `NEXT_PUBLIC_API_URL`, then the page host on port 8000.
+
+## 6. Live data path
+- Sensors -> Kafka or HTTP -> backend -> `GET /api/v1/demo/stream` (server-sent events).
+- The admin portal opens that stream once per panel and shows the latest real reading. `/api/v1/demo/state` gives the same tick as one JSON object.
+- Incident and work-order lists come from `GET /api/v1/incidents` and `GET /api/v1/work-orders`; the admin page reloads them every 5 s.
+- Login is `POST /api/v1/auth/demo-login` with `{ "role": "STUDENT" }` (or `SUPER_ADMIN`, `FACILITY_MANAGER`, `HOD_ACADEMIC`, `TECHNICIAN`). It returns a real token.
+
+## 7. If Kafka breaks: HTTP fallback
 Stop caring about Kafka. On the sensor laptop:
 ```bash
 python sensors/simulator.py --api http://<ip>:8000/api/v1
 ```
 Same data, posted straight to `POST /events` (it logs in with the demo-login route). Works with no broker at all.
 
-## 7. Live demo: sensor failure
+## 8. Live demo: sensor failure
 1. Simulator running, twin shows live values.
 2. Unplug the sensor laptop's Wi-Fi or hit Ctrl+C (or type `d <entity_id>` for a single sensor).
 3. After about 15 seconds the affected twin nodes go grey **UNKNOWN** (missing data is never shown as 0), and a **"Sensor offline"** incident / maintenance task appears.
 4. Reconnect or restart the simulator: data resumes and the nodes leave UNKNOWN.
 
-## Checklist when nothing shows up
+## 9. Checklist when nothing shows up
 - `docker logs kafka` shows started? `docker ps` shows `0.0.0.0:9092->9092`?
 - From the sensor laptop: `Test-NetConnection <ip> -Port 9092` (and 8000).
 - Advertised listener equals `<ip>` (the usual cause).

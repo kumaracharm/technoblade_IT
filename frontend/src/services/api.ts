@@ -404,7 +404,10 @@ export class DigitalTwinApi {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail || `HTTP ${res.status}`);
     }
-      return await res.json();
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : data.incidents || [];
+      // The API sends `priority`; the UI reads `severity`. Keep both names.
+      return list.map((i: any) => ({ ...i, severity: i.severity ?? i.priority ?? "MEDIUM" }));
     } catch (err) {
       console.warn("Error fetching incidents:", err);
       return [];
@@ -619,8 +622,8 @@ export class DigitalTwinApi {
       body: JSON.stringify({
         title: data.title,
         description: data.description,
-        source_entity_id: data.source_entity_id,
-        severity: data.severity || "MEDIUM",
+        root_entity_id: data.source_entity_id,
+        priority: data.severity || "MEDIUM",
       }),
     });
     if (!res.ok) {
